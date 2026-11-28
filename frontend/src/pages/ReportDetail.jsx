@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import api from '../lib/api';
+import Navbar from '../components/Navbar';
+
+export default function ReportDetail() {
+  const { id } = useParams();
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState('');
+
+  const fetchReport = () => api.get(`/reports/${id}`).then(r => setReport(r.data.report)).catch(() => setError('Report not found')).finally(() => setLoading(false));
+
+  useEffect(() => { fetchReport(); }, [id]);
+
+  const retrySummary = async () => {
+    setRetrying(true);
+    try {
+      const { data } = await api.post(`/reports/${id}/summarize`);
+      setReport(data.report);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Retry failed');
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const isPending = report?.aiSummary?.startsWith('AI summary is pending') || report?.aiSummary === 'Summary pending...';
+
+  if (loading) return <div className="min-h-screen" style={{backgroundColor: '#FBEAD6'}}><Navbar /><div className="text-center py-20" style={{color: '#6B7556aa'}}>Loading...</div></div>;
+  if (error) return <div className="min-h-screen" style={{backgroundColor: '#FBEAD6'}}><Navbar /><div className="text-center py-20" style={{color: '#6B7556'}}>{error}</div></div>;
+
+  return (
+    <div className="min-h-screen" style={{backgroundColor: '#FBEAD6'}}>
+      <Navbar />
+      <div className="max-w-4xl mx-auto px-6 py-8">
+        <Link to="/dashboard" className="text-sm hover:underline mb-6 inline-block" style={{color: '#6B7556'}}>← Back to Reports</Link>
+
+        <div className="rounded-2xl p-6 mb-6" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-2xl font-bold" style={{color: '#6B7556'}}>{report.title}</h1>
+              <p className="text-sm mt-1" style={{color: '#6B7556aa'}}>{new Date(report.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+            </div>
+            <a href={report.fileUrl} target="_blank" rel="noreferrer" className="text-sm px-4 py-2 rounded-lg transition-colors" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755555'}}>
+              View PDF ↗
+            </a>
+          </div>
+        </div>
+
+        <div className="rounded-2xl p-6" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold" style={{color: '#6B7556'}}>AI Summary</h2>
+            {isPending && (
+              <button onClick={retrySummary} disabled={retrying} className="text-sm px-4 py-1.5 rounded-lg disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
+                {retrying ? 'Generating...' : 'Generate Summary'}
+              </button>
+            )}
+          </div>
+          {isPending ? (
+            <div className="text-sm p-4 rounded-lg" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755533'}}>{report.aiSummary}</div>
+          ) : (
+            <div className="prose prose-sm max-w-none" style={{color: '#6B7556'}}>
+              <ReactMarkdown>{report.aiSummary}</ReactMarkdown>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
