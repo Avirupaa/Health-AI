@@ -41,7 +41,7 @@ function PeriodTracker() {
           <div className="flex justify-between"><span style={{color: '#6B7556'}}>Day of cycle</span><span className="font-semibold" style={{color: '#6B7556'}}>Day {result.dayOfCycle}</span></div>
           <div className="flex justify-between"><span style={{color: '#6B7556'}}>Next period</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.nextPeriod)}</span></div>
           <div className="flex justify-between"><span style={{color: '#6B7556'}}>Ovulation</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.ovulation)}</span></div>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Fertile window</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.fertileStart)} – {fmt(result.ovulation)}</span></div>
+          <div className="flex flex-col gap-0.5"><span style={{color: '#6B7556'}}>Fertile window</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.fertileStart)} – {fmt(result.ovulation)}</span></div>
         </div>
       )}
     </div>

@@ -17,6 +17,7 @@ export default function Appointments() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ doctorId: '', appointmentDate: '', timeSlot: '', reason: '' });
+  const [doctorSearch, setDoctorSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -33,6 +34,7 @@ export default function Appointments() {
 
   const handleBook = async (e) => {
     e.preventDefault();
+    if (!form.doctorId) { setError('Please select a doctor from the suggestions list'); return; }
     setSubmitting(true);
     setError('');
     try {
@@ -40,6 +42,7 @@ export default function Appointments() {
       await fetchAppointments();
       setShowForm(false);
       setForm({ doctorId: '', appointmentDate: '', timeSlot: '', reason: '' });
+      setDoctorSearch('');
     } catch (err) {
       setError(err.response?.data?.message || 'Booking failed');
     } finally {
@@ -78,10 +81,43 @@ export default function Appointments() {
             <form onSubmit={handleBook} className="grid grid-cols-2 gap-4">
               <div className="col-span-2">
                 <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Doctor</label>
-                <select required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.doctorId} onChange={set('doctorId')}>
-                  <option value="">Select a doctor</option>
-                  {doctors.map(d => <option key={d._id} value={d._id}>Dr. {d.name} {d.specialization ? `— ${d.specialization}` : ''}</option>)}
-                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Search by name or specialization..."
+                  className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none"
+                  style={{...inputStyle, border: form.doctorId ? '1px solid #6B7556' : '1px solid #6B755555'}}
+                  value={doctorSearch}
+                  onChange={e => { setDoctorSearch(e.target.value); setForm(p => ({ ...p, doctorId: '' })); }}
+                />
+                {form.doctorId && (
+                  <p className="text-xs mt-1" style={{color: '#6B7556'}}>✓ Doctor selected</p>
+                )}
+                {doctorSearch.length > 0 && !form.doctorId && (
+                  <div className="rounded-lg mt-1 overflow-hidden" style={{border: '1px solid #6B755533', backgroundColor: '#FBEAD6'}}>
+                    {doctors.filter(d =>
+                      d.name.toLowerCase().includes(doctorSearch.toLowerCase()) ||
+                      (d.specialization || '').toLowerCase().includes(doctorSearch.toLowerCase())
+                    ).length === 0 ? (
+                      <div className="px-3 py-2 text-sm" style={{color: '#6B7556aa'}}>No doctors found</div>
+                    ) : (
+                      doctors.filter(d =>
+                        d.name.toLowerCase().includes(doctorSearch.toLowerCase()) ||
+                        (d.specialization || '').toLowerCase().includes(doctorSearch.toLowerCase())
+                      ).map(d => (
+                        <button
+                          key={d._id}
+                          type="button"
+                          className="w-full text-left px-3 py-2 text-sm hover:opacity-80 transition-colors"
+                          style={{color: '#6B7556', borderBottom: '1px solid #6B755522'}}
+                          onClick={() => { setForm(p => ({ ...p, doctorId: d._id })); setDoctorSearch(`Dr. ${d.name}${d.specialization ? ` — ${d.specialization}` : ''}`); }}
+                        >
+                          Dr. {d.name}{d.specialization ? ` — ${d.specialization}` : ''}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Date</label>
