@@ -30,6 +30,8 @@ export const uploadPdfToCloudinary = (buffer, originalName) => {
       {
         folder: "healthcare_reports",
         resource_type: "raw",
+        type: "upload",
+        access_mode: "public",
         public_id: `${Date.now()}_${cleanName}.pdf`,
       },
       (error, result) => {

@@ -44,9 +44,22 @@ export default function ReportDetail() {
               <h1 className="text-2xl font-bold" style={{color: '#6B7556'}}>{report.title}</h1>
               <p className="text-sm mt-1" style={{color: '#6B7556aa'}}>{new Date(report.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
             </div>
-            <a href={report.fileUrl} target="_blank" rel="noreferrer" className="text-sm px-4 py-2 rounded-lg transition-colors" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755555'}}>
-              View PDF ↗
-            </a>
+            <button
+              onClick={() => {
+                const token = localStorage.getItem('token');
+                fetch(`/api/reports/${id}/pdf-url`, { headers: { Authorization: `Bearer ${token}` } })
+                  .then(res => res.blob())
+                  .then(blob => {
+                    const url = URL.createObjectURL(blob);
+                    window.open(url, '_blank');
+                  })
+                  .catch(() => alert('Could not open report. Please try again.'));
+              }}
+              className="text-sm px-4 py-2 rounded-lg transition-colors"
+              style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755555'}}
+            >
+              View Report ↗
+            </button>
           </div>
         </div>
 
