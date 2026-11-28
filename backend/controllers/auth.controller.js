@@ -1,6 +1,8 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import crypto from "crypto";
+import { sendPasswordResetEmail } from "../services/notifications/email.service.js";
 
 const signToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -97,6 +99,79 @@ export const getDoctorsList = async (req, res, next) => {
     res.status(200).json({
       success: true,
       doctors,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    if (!email) throw new ApiError(400, "Please provide your email address");
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    if (!user) throw new ApiError(404, "No account found with that email address");
+
+    const resetToken = crypto.randomBytes(32).toString("hex");
+    user.resetPasswordToken = crypto
+      .createHash("sha256")
+      .update(resetToken)
+      .digest("hex");
+    user.resetPasswordExpire = Date.now() + 15 * 60 * 1000;
+    await user.save({ validateBeforeSave: false });
+
+    const resetUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/reset-password/${resetToken}`;
+
+    try {
+      await sendPasswordResetEmail({
+        email: user.email,
+        name: user.name,
+        resetUrl,
+      });
+
+      res.status(200).json({
+        success: true,
+        message: "Password reset link has been sent to your email",
+      });
+    } catch (err) {
+      user.resetPasswordToken = undefined;
+      user.resetPasswordExpire = undefined;
+      await user.save({ validateBeforeSave: false });
+      throw new ApiError(500, `Email could not be sent: ${err.message}`);
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { password } = req.body;
+    if (!password || password.length < 6) {
+      throw new ApiError(400, "Password must be at least 6 characters");
+    }
+
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(req.params.token)
+      .digest("hex");
+
+    const user = await User.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpire: { $gt: Date.now() },
+    });
+
+    if (!user) throw new ApiError(400, "Invalid or expired reset link");
+
+    user.password = password;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpire = undefined;
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Password updated successfully. Please log in.",
     });
   } catch (error) {
     next(error);

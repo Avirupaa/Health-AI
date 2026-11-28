@@ -1,0 +1,49 @@
+import nodemailer from "nodemailer";
+
+export const sendEmail = async ({ to, subject, html }) => {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!user || !pass) {
+    throw new Error("SMTP_USER or SMTP_PASS is missing in backend/.env");
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || "smtp.gmail.com",
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: { user, pass },
+  });
+
+  const info = await transporter.sendMail({
+    from: `"Health AI Care" <${user}>`,
+    to,
+    subject,
+    html,
+  });
+
+  console.log(`📧 Email sent to ${to}: ${info.messageId}`);
+  return info;
+};
+
+export const sendPasswordResetEmail = async ({ email, name, resetUrl }) => {
+  return sendEmail({
+    to: email,
+    subject: "Health AI — Reset Your Password",
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px;">
+        <h2 style="color: #0f766e;">Password Reset Request</h2>
+        <p>Hi <strong>${name}</strong>,</p>
+        <p>Click the button below to reset your Health AI password. This link expires in <strong>15 minutes</strong>:</p>
+        <div style="margin: 24px 0; text-align: center;">
+          <a href="${resetUrl}" style="background-color: #0f766e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            Reset Password
+          </a>
+        </div>
+        <p style="color: #475569; font-size: 13px;">Or paste this link into your browser:<br/>
+          <a href="${resetUrl}" style="color: #0f766e;">${resetUrl}</a>
+        </p>
+      </div>
+    `,
+  });
+};
