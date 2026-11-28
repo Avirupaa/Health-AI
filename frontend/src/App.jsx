@@ -10,6 +10,8 @@ import ReportDetail from './pages/ReportDetail';
 import Chat from './pages/Chat';
 import Appointments from './pages/Appointments';
 import ResetPassword from './pages/ResetPassword';
+import Medicines from './pages/Medicines';
+import Profile from './pages/Profile';
 
 export default function App() {
   return (
@@ -24,6 +26,8 @@ export default function App() {
           <Route path="/reports/:id" element={<ProtectedRoute><ReportDetail /></ProtectedRoute>} />
           <Route path="/chat" element={<ProtectedRoute role="patient"><Chat /></ProtectedRoute>} />
           <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
+          <Route path="/medicines" element={<ProtectedRoute><Medicines /></ProtectedRoute>} />
+          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
         <WomensHealthWidget />

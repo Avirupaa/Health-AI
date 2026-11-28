@@ -3,6 +3,7 @@ import User from "../models/User.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import crypto from "crypto";
 import { sendPasswordResetEmail } from "../services/notifications/email.service.js";
+import { validatePersonName } from "../utils/validation.js";
 
 const signToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -10,27 +11,83 @@ const signToken = (id) => {
   });
 };
 
+const serializeUser = (user) => ({
+  _id: user._id,
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  specialization: user.specialization,
+  age: user.age,
+  dob: user.dob,
+  gender: user.gender,
+  createdAt: user.createdAt,
+});
+
+function parseAndValidateDob(rawDob) {
+  if (!rawDob) return { valid: true, value: undefined };
+  const date = new Date(rawDob);
+  if (isNaN(date.getTime())) {
+    return { valid: false, message: "Please provide a valid date of birth" };
+  }
+  const now = new Date();
+  if (date > now) {
+    return { valid: false, message: "Date of birth cannot be in the future" };
+  }
+  if (date.getUTCFullYear() < 1900) {
+    return { valid: false, message: "Please enter a valid date of birth" };
+  }
+  return { valid: true, value: date };
+}
+
+function computeAge(dob) {
+  if (!dob) return undefined;
+  const today = new Date();
+  let age = today.getUTCFullYear() - dob.getUTCFullYear();
+  const m = today.getUTCMonth() - dob.getUTCMonth();
+  if (m < 0 || (m === 0 && today.getUTCDate() < dob.getUTCDate())) {
+    age--;
+  }
+  return age >= 0 ? age : undefined;
+}
+
 // POST /api/auth/register
 export const register = async (req, res, next) => {
   try {
-    const { name, email, password, role, specialization, age, gender } = req.body;
+    const { name, email, password, role, specialization, age, dob, gender } = req.body;
 
     if (!name || !email || !password) {
       return next(new ApiError(400, "Name, email, and password are required"));
     }
 
-    const existingUser = await User.findOne({ email });
+    const userRole = role === "doctor" ? "doctor" : "patient";
+    const nameLabel = userRole === "doctor" ? "Doctor name" : "Patient name";
+    const nameCheck = validatePersonName(name, nameLabel);
+    if (!nameCheck.valid) {
+      return next(new ApiError(400, nameCheck.message));
+    }
+
+    const dobCheck = parseAndValidateDob(dob);
+    if (!dobCheck.valid) {
+      return next(new ApiError(400, dobCheck.message));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return next(new ApiError(400, "An account with this email already exists"));
     }
 
+    const resolvedAge = dobCheck.value ? computeAge(dobCheck.value) : age;
+
     const user = await User.create({
-      name,
-      email,
+      name: nameCheck.value,
+      email: normalizedEmail,
       password,
-      role: role || "patient",
-      specialization: role === "doctor" ? specialization : "",
-      age,
+      role: userRole,
+      specialization: userRole === "doctor" ? (specialization || "").trim() : "",
+      age: resolvedAge,
+      dob: dobCheck.value,
       gender,
     });
 
@@ -39,13 +96,7 @@ export const register = async (req, res, next) => {
     res.status(201).json({
       success: true,
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        specialization: user.specialization,
-      },
+      user: serializeUser(user),
     });
   } catch (error) {
     next(error);
@@ -71,13 +122,7 @@ export const login = async (req, res, next) => {
     res.status(200).json({
       success: true,
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        specialization: user.specialization,
-      },
+      user: serializeUser(user),
     });
   } catch (error) {
     next(error);
@@ -88,8 +133,58 @@ export const login = async (req, res, next) => {
 export const getMe = async (req, res) => {
   res.status(200).json({
     success: true,
-    user: req.user,
+    user: serializeUser(req.user),
   });
+};
+
+// PATCH /api/auth/profile
+export const updateProfile = async (req, res, next) => {
+  try {
+    const { name, dob, gender, specialization } = req.body;
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return next(new ApiError(404, "User not found"));
+    }
+
+    if (name !== undefined) {
+      const nameLabel = user.role === "doctor" ? "Doctor name" : "Patient name";
+      const nameCheck = validatePersonName(name, nameLabel);
+      if (!nameCheck.valid) {
+        return next(new ApiError(400, nameCheck.message));
+      }
+      user.name = nameCheck.value;
+    }
+
+    if (dob !== undefined) {
+      if (dob === "" || dob === null) {
+        user.dob = undefined;
+      } else {
+        const dobCheck = parseAndValidateDob(dob);
+        if (!dobCheck.valid) {
+          return next(new ApiError(400, dobCheck.message));
+        }
+        user.dob = dobCheck.value;
+        user.age = computeAge(dobCheck.value);
+      }
+    }
+
+    if (gender !== undefined && ["male", "female", "other"].includes(gender)) {
+      user.gender = gender;
+    }
+
+    if (user.role === "doctor" && specialization !== undefined) {
+      user.specialization = String(specialization).trim();
+    }
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      user: serializeUser(user),
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 // GET /api/auth/doctors (Helper endpoint for patients booking appointments)

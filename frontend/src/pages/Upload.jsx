@@ -37,11 +37,11 @@ export default function Upload() {
   };
 
   return (
-    <div className="min-h-screen" style={{backgroundColor: '#FBEAD6'}}>
+    <div className="min-h-screen pb-24 sm:pb-8" style={{backgroundColor: '#FBEAD6'}}>
       <Navbar />
-      <div className="max-w-2xl mx-auto px-6 py-10">
-        <h1 className="text-2xl font-bold mb-2" style={{color: '#6B7556'}}>Upload Medical Report</h1>
-        <p className="text-sm mb-8" style={{color: '#6B7556aa'}}>Upload a digital (text-based) PDF. Scanned image PDFs are not supported.</p>
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        <h1 className="text-xl sm:text-2xl font-bold mb-2" style={{color: '#6B7556'}}>Upload Medical Report</h1>
+        <p className="text-xs sm:text-sm mb-6 sm:mb-8" style={{color: '#6B7556aa'}}>Upload a digital (text-based) PDF. Scanned image PDFs are not supported.</p>
 
         {error && <div className="text-sm p-3 rounded-lg mb-6" style={{backgroundColor: '#E5BCA9', color: '#6B7556', border: '1px solid #6B7556'}}>{error}</div>}
 
@@ -59,7 +59,7 @@ export default function Upload() {
           </div>
 
           <div
-            className="border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors"
+            className="border-2 border-dashed rounded-xl p-6 sm:p-10 text-center cursor-pointer transition-colors"
             style={{borderColor: dragging ? '#6B7556' : '#6B755555', backgroundColor: dragging ? '#E5BCA9' : '#FBEAD6'}}
             onClick={() => fileRef.current.click()}
             onDragOver={e => { e.preventDefault(); setDragging(true); }}
@@ -70,15 +70,15 @@ export default function Upload() {
             {file ? (
               <div>
                 <div className="text-4xl mb-2">📄</div>
-                <p className="font-medium" style={{color: '#6B7556'}}>{file.name}</p>
+                <p className="font-medium break-all" style={{color: '#6B7556'}}>{file.name}</p>
                 <p className="text-sm mt-1" style={{color: '#6B7556aa'}}>{(file.size / 1024 / 1024).toFixed(2)} MB</p>
                 <button type="button" onClick={e => { e.stopPropagation(); setFile(null); }} className="mt-3 text-xs hover:underline" style={{color: '#6B7556'}}>Remove</button>
               </div>
             ) : (
               <div>
                 <div className="text-4xl mb-2">☁️</div>
-                <p className="font-medium" style={{color: '#6B7556aa'}}>Drop your PDF here or click to browse</p>
-                <p className="text-sm mt-1" style={{color: '#6B755566'}}>Max 10 MB</p>
+                <p className="font-medium text-sm sm:text-base" style={{color: '#6B7556aa'}}>Drop your PDF here or click to browse</p>
+                <p className="text-xs sm:text-sm mt-1" style={{color: '#6B755566'}}>Max 10 MB</p>
               </div>
             )}
           </div>

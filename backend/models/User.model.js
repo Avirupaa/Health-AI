@@ -33,6 +33,9 @@ const userSchema = new mongoose.Schema(
     age: {
       type: Number,
     },
+    dob: {
+      type: Date,
+    },
     gender: {
       type: String,
       enum: ["male", "female", "other"],

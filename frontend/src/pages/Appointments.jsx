@@ -2,47 +2,99 @@ import { useEffect, useState } from 'react';
 import api from '../lib/api';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
+import { format24hTo12h, validateAppointmentReason, validatePersonName, validateTimeSlot } from '../utils/validation';
 
-const STATUS_STYLES = {
-  pending:   { backgroundColor: '#E5BCA966', color: '#6B7556', border: '1px solid #6B755555' },
-  confirmed: { backgroundColor: '#6B755522', color: '#6B7556', border: '1px solid #6B755555' },
-  completed: { backgroundColor: '#6B755544', color: '#6B7556', border: '1px solid #6B755577' },
-  cancelled: { backgroundColor: '#FBEAD6',   color: '#6B7556aa', border: '1px solid #6B755533' },
+const STATUS_COLOR = {
+  pending:   { bg: '#fffbe6', border: '#e6c84a', text: '#a07c00' },
+  confirmed: { bg: '#eaf4ea', border: '#6B7556', text: '#3a5230' },
+  completed: { bg: '#e8f0fb', border: '#7a9fd4', text: '#2a4a80' },
+  cancelled: { bg: '#fdf0f0', border: '#d4a0a0', text: '#8b3a3a' },
 };
+
+const NOTE_COLORS = ['#fffde7', '#fce4ec', '#e8f5e9', '#e3f2fd', '#f3e5f5', '#fff3e0'];
+const QUICK_SLOTS = ['9:00 AM', '10:30 AM', '2:00 PM', '4:30 PM', '10:00 AM - 10:30 AM'];
+
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function Appointments() {
   const { user } = useAuth();
   const [appointments, setAppointments] = useState([]);
-  const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ doctorId: '', appointmentDate: '', timeSlot: '', reason: '' });
-  const [doctorSearch, setDoctorSearch] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ doctorName: '', appointmentDate: '', timeSlot: '', reason: '' });
+  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const fetchAppointments = () => api.get('/appointments').then(r => setAppointments(r.data.appointments));
 
-  useEffect(() => {
-    Promise.all([
-      fetchAppointments(),
-      user?.role === 'patient' ? api.get('/auth/doctors').then(r => setDoctors(r.data.doctors)) : Promise.resolve(),
-    ]).finally(() => setLoading(false));
-  }, [user]);
+  useEffect(() => { fetchAppointments().finally(() => setLoading(false)); }, [user]);
 
   const set = (k) => (e) => setForm(p => ({ ...p, [k]: e.target.value }));
 
   const handleBook = async (e) => {
     e.preventDefault();
-    if (!form.doctorId) { setError('Please select a doctor from the suggestions list'); return; }
+    const nameLabel = user?.role === 'doctor' ? 'Patient name' : 'Doctor name';
+    const nameCheck = validatePersonName(form.doctorName, nameLabel);
+    if (!nameCheck.valid) {
+      setFormError(nameCheck.message);
+      return;
+    }
+
+    if (!form.appointmentDate) {
+      setFormError('Please select an appointment date.');
+      return;
+    }
+    const [y, m, d] = form.appointmentDate.split('-').map(Number);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const picked = new Date(y, m - 1, d);
+    if (isNaN(picked.getTime()) || picked < today) {
+      setFormError('Appointment date must be today or in the future.');
+      return;
+    }
+
+    const timeCheck = validateTimeSlot(form.timeSlot, { required: true });
+    if (!timeCheck.valid) {
+      setFormError(timeCheck.message);
+      return;
+    }
+
+    const reasonCheck = validateAppointmentReason(form.reason);
+    if (!reasonCheck.valid) {
+      setFormError(reasonCheck.message);
+      return;
+    }
+
+    setFormError('');
     setSubmitting(true);
     setError('');
     try {
-      await api.post('/appointments', form);
+      const payload = user?.role === 'doctor'
+        ? {
+            patientName: nameCheck.value,
+            doctorName: user?.name || nameCheck.value,
+            appointmentDate: form.appointmentDate,
+            timeSlot: timeCheck.value,
+            reason: reasonCheck.value,
+          }
+        : {
+            doctorName: nameCheck.value,
+            appointmentDate: form.appointmentDate,
+            timeSlot: timeCheck.value,
+            reason: reasonCheck.value,
+          };
+
+      await api.post('/appointments', payload);
       await fetchAppointments();
-      setShowForm(false);
-      setForm({ doctorId: '', appointmentDate: '', timeSlot: '', reason: '' });
-      setDoctorSearch('');
+      setShowModal(false);
+      setForm({ doctorName: '', appointmentDate: '', timeSlot: '', reason: '' });
     } catch (err) {
       setError(err.response?.data?.message || 'Booking failed');
     } finally {
@@ -53,137 +105,196 @@ export default function Appointments() {
   const updateStatus = async (id, status) => {
     try {
       const { data } = await api.patch(`/appointments/${id}/status`, { status });
-      setAppointments(p => p.map(a => a._id === id ? data.appointment : a));
-    } catch (err) {
-      alert(err.response?.data?.message || 'Update failed');
-    }
+      setAppointments(p => p.map(a => a._id === id ? { ...a, ...data.appointment, patientId: a.patientId } : a));
+    } catch (err) { alert(err.response?.data?.message || 'Update failed'); }
   };
 
-  const inputStyle = { backgroundColor: '#FBEAD6', border: '1px solid #6B755555', color: '#6B7556' };
+  const deleteAppointment = async (id) => {
+    try {
+      await api.delete(`/appointments/${id}`);
+      setAppointments(p => p.filter(a => a._id !== id));
+    } catch (err) { alert(err.response?.data?.message || 'Delete failed'); }
+  };
+
+  const inputStyle = { backgroundColor: '#fff', border: '1px solid #6B755555', color: '#3a3a2a', borderRadius: '6px', padding: '8px 12px', width: '100%', fontSize: '13px', outline: 'none', fontFamily: 'inherit' };
 
   return (
-    <div className="min-h-screen" style={{backgroundColor: '#FBEAD6'}}>
+    <div className="min-h-screen pb-24 sm:pb-8" style={{ backgroundColor: '#FBEAD6' }}>
       <Navbar />
-      <div className="max-w-5xl mx-auto px-6 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-2xl font-bold" style={{color: '#6B7556'}}>Appointments</h1>
-          {user?.role === 'patient' && (
-            <button onClick={() => setShowForm(p => !p)} className="px-4 py-2 rounded-lg text-sm font-medium transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
-              {showForm ? 'Cancel' : '+ Book Appointment'}
-            </button>
-          )}
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: '#6B7556', fontFamily: 'Georgia, serif' }}>Appointment Notepad</h1>
+            <p className="text-xs sm:text-sm mt-1" style={{ color: '#6B7556aa' }}>
+              {user?.role === 'patient' ? 'Your scheduled appointments' : 'Patient appointments to manage'}
+            </p>
+          </div>
+          <button
+            onClick={() => { setFormError(''); setError(''); setShowModal(true); }}
+            className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors"
+            style={{ backgroundColor: '#6B7556', color: '#FBEAD6', boxShadow: '0 2px 8px #6B755544' }}
+          >
+            + New Appointment
+          </button>
         </div>
 
-        {showForm && (
-          <div className="rounded-2xl p-6 mb-6" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
-            <h2 className="font-semibold mb-4" style={{color: '#6B7556'}}>Book New Appointment</h2>
-            {error && <div className="text-sm p-3 rounded-lg mb-4" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>{error}</div>}
-            <form onSubmit={handleBook} className="grid grid-cols-2 gap-4">
-              <div className="col-span-2">
-                <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Doctor</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Search by name or specialization..."
-                  className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none"
-                  style={{...inputStyle, border: form.doctorId ? '1px solid #6B7556' : '1px solid #6B755555'}}
-                  value={doctorSearch}
-                  onChange={e => { setDoctorSearch(e.target.value); setForm(p => ({ ...p, doctorId: '' })); }}
-                />
-                {form.doctorId && (
-                  <p className="text-xs mt-1" style={{color: '#6B7556'}}>✓ Doctor selected</p>
-                )}
-                {doctorSearch.length > 0 && !form.doctorId && (
-                  <div className="rounded-lg mt-1 overflow-hidden" style={{border: '1px solid #6B755533', backgroundColor: '#FBEAD6'}}>
-                    {doctors.filter(d =>
-                      d.name.toLowerCase().includes(doctorSearch.toLowerCase()) ||
-                      (d.specialization || '').toLowerCase().includes(doctorSearch.toLowerCase())
-                    ).length === 0 ? (
-                      <div className="px-3 py-2 text-sm" style={{color: '#6B7556aa'}}>No doctors found</div>
-                    ) : (
-                      doctors.filter(d =>
-                        d.name.toLowerCase().includes(doctorSearch.toLowerCase()) ||
-                        (d.specialization || '').toLowerCase().includes(doctorSearch.toLowerCase())
-                      ).map(d => (
-                        <button
-                          key={d._id}
-                          type="button"
-                          className="w-full text-left px-3 py-2 text-sm hover:opacity-80 transition-colors"
-                          style={{color: '#6B7556', borderBottom: '1px solid #6B755522'}}
-                          onClick={() => { setForm(p => ({ ...p, doctorId: d._id })); setDoctorSearch(`Dr. ${d.name}${d.specialization ? ` — ${d.specialization}` : ''}`); }}
-                        >
-                          Dr. {d.name}{d.specialization ? ` — ${d.specialization}` : ''}
-                        </button>
-                      ))
-                    )}
+        {loading ? (
+          <div className="text-center py-20" style={{ color: '#6B7556aa' }}>Loading...</div>
+        ) : appointments.length === 0 ? (
+          <div className="text-center py-16 sm:py-20">
+            <div className="text-6xl mb-4">📝</div>
+            <p style={{ color: '#6B7556aa' }}>No appointments yet. Your notepad is empty.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {appointments.map((a, i) => {
+              const sc = STATUS_COLOR[a.status] || STATUS_COLOR.pending;
+              const noteBg = NOTE_COLORS[i % NOTE_COLORS.length];
+              return (
+                <div
+                  key={a._id}
+                  className="rounded-xl p-4 sm:p-5 flex flex-col gap-3"
+                  style={{ backgroundColor: noteBg, border: `1.5px solid ${sc.border}44`, boxShadow: '3px 4px 12px #6B755522', fontFamily: 'Georgia, serif', minHeight: '210px' }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-lg">📌</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full font-semibold" style={{ backgroundColor: sc.bg, color: sc.text, border: `1px solid ${sc.border}` }}>
+                      {a.status}
+                    </span>
                   </div>
-                )}
-              </div>
+
+                  <div className="break-words">
+                    <p className="font-bold text-base" style={{ color: '#3a3a2a' }}>
+                      {user?.role === 'doctor'
+                        ? (a.patientName || a.patientId?.name || a.doctorName)
+                        : (a.doctorName?.startsWith('Dr') ? a.doctorName : `Dr. ${a.doctorName}`)}
+                    </p>
+                  </div>
+
+                  <div className="text-sm" style={{ color: '#5a5a3a' }}>
+                    {new Date(a.appointmentDate).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}
+                    <br />
+                    {a.timeSlot}
+                  </div>
+
+                  <div className="text-sm italic break-words" style={{ color: '#7a7a5a', borderTop: '1px dashed #6B755533', paddingTop: '8px' }}>
+                    "{a.reason}"
+                  </div>
+
+                  <div className="flex gap-2 flex-wrap mt-auto pt-2" style={{ borderTop: '1px dashed #6B755533' }}>
+                    <button
+                      onClick={() => updateStatus(a._id, 'cancelled')}
+                      disabled={a.status === 'cancelled' || a.status === 'completed'}
+                      className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{ backgroundColor: '#fdf0f0', color: '#8b3a3a', border: '1px solid #d4a0a0' }}
+                    >
+                      Cancelled
+                    </button>
+                    <button
+                      onClick={() => updateStatus(a._id, 'completed')}
+                      disabled={a.status === 'cancelled' || a.status === 'completed'}
+                      className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{ backgroundColor: '#e8f0fb', color: '#2a4a80', border: '1px solid #7a9fd4' }}
+                    >
+                      Completed
+                    </button>
+                    <button
+                      onClick={() => deleteAppointment(a._id)}
+                      className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-80 ml-auto"
+                      style={{ backgroundColor: '#3a3a2a', color: '#fff', border: '1px solid #3a3a2a' }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {showModal && (
+        <div
+          className="fixed inset-0 flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto"
+          style={{ backgroundColor: '#0005' }}
+          onClick={e => { if (e.target === e.currentTarget) { setShowModal(false); setFormError(''); } }}
+        >
+          <div className="rounded-2xl p-5 sm:p-7 w-full max-w-md max-h-[90vh] overflow-y-auto my-auto" style={{ backgroundColor: '#fffde7', border: '2px solid #e6c84a', boxShadow: '0 8px 32px #0003', fontFamily: 'Georgia, serif' }}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-bold" style={{ color: '#6B7556' }}>New Appointment</h2>
+              <button onClick={() => { setShowModal(false); setFormError(''); }} style={{ color: '#6B7556aa', fontSize: '20px', lineHeight: 1 }}>×</button>
+            </div>
+
+            {(formError || error) && (
+              <div className="text-sm p-3 rounded-lg mb-4" style={{ backgroundColor: '#fdf0f0', color: '#8b3a3a', border: '1px solid #d4a0a0' }}>{formError || error}</div>
+            )}
+
+            <form onSubmit={handleBook} className="flex flex-col gap-4">
               <div>
-                <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Date</label>
-                <input type="date" required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.appointmentDate} onChange={set('appointmentDate')} />
+                <label className="block text-sm font-semibold mb-1" style={{ color: '#6B7556' }}>{user?.role === 'doctor' ? 'Patient Name' : 'Doctor Name'}</label>
+                <input type="text" required placeholder={user?.role === 'doctor' ? 'Enter patient name...' : 'e.g. Dr. Sarah Jenkins'} style={inputStyle} value={form.doctorName} onChange={set('doctorName')} />
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-semibold mb-1" style={{ color: '#6B7556' }}>Date</label>
+                  <input type="date" required min={getTodayDateString()} style={inputStyle} value={form.appointmentDate} onChange={set('appointmentDate')} />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1" style={{ color: '#6B7556' }}>Time Slot</label>
+                  <div className="flex gap-1.5 items-center">
+                    <input type="text" required placeholder="e.g. 10:30 AM" style={inputStyle} value={form.timeSlot} onChange={set('timeSlot')} />
+                    <input
+                      type="time"
+                      aria-label="Pick appointment time"
+                      title="Pick time"
+                      className="shrink-0 rounded-md cursor-pointer"
+                      style={{ backgroundColor: '#fff', border: '1px solid #6B755555', color: '#3a3a2a', padding: '7px 6px', fontSize: '12px', width: '38px' }}
+                      onChange={e => {
+                        const formatted = format24hTo12h(e.target.value);
+                        if (formatted) setForm(p => ({ ...p, timeSlot: formatted }));
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_SLOTS.map(slot => (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => setForm(p => ({ ...p, timeSlot: slot }))}
+                    className="text-xs px-2.5 py-1 rounded-full transition-colors"
+                    style={{
+                      backgroundColor: form.timeSlot === slot ? '#6B7556' : '#FBEAD6',
+                      color: form.timeSlot === slot ? '#FBEAD6' : '#6B7556',
+                      border: '1px solid #6B755555',
+                    }}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+
               <div>
-                <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Time Slot</label>
-                <input type="text" required placeholder="e.g. 10:30 AM" className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.timeSlot} onChange={set('timeSlot')} />
+                <label className="block text-sm font-semibold mb-1" style={{ color: '#6B7556' }}>Reason</label>
+                <textarea required rows={3} placeholder="Reason for visit..." style={{ ...inputStyle, resize: 'none' }} value={form.reason} onChange={set('reason')} />
               </div>
-              <div className="col-span-2">
-                <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Reason</label>
-                <textarea required rows={2} className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none resize-none" style={inputStyle} value={form.reason} onChange={set('reason')} />
-              </div>
-              <div className="col-span-2">
-                <button type="submit" disabled={submitting} className="px-6 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
+
+              <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 mt-1">
+                <button type="button" onClick={() => { setShowModal(false); setFormError(''); }} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755555' }}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={submitting} className="flex-1 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 transition-colors" style={{ backgroundColor: '#6B7556', color: '#FBEAD6' }}>
                   {submitting ? 'Booking...' : 'Confirm Booking'}
                 </button>
               </div>
             </form>
           </div>
-        )}
-
-        {loading ? (
-          <div className="text-center py-20" style={{color: '#6B7556aa'}}>Loading...</div>
-        ) : appointments.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="text-6xl mb-4">📅</div>
-            <p style={{color: '#6B7556aa'}}>No appointments yet</p>
-          </div>
-        ) : (
-          <div className="grid gap-4">
-            {appointments.map(a => (
-              <div key={a._id} className="rounded-xl p-5" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-3 mb-1">
-                      <h3 className="font-semibold" style={{color: '#6B7556'}}>
-                        {user?.role === 'doctor' ? a.patientId?.name : `Dr. ${a.doctorId?.name}`}
-                      </h3>
-                      <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={STATUS_STYLES[a.status]}>{a.status}</span>
-                    </div>
-                    {user?.role === 'patient' && a.doctorId?.specialization && (
-                      <p className="text-sm" style={{color: '#6B7556aa'}}>{a.doctorId.specialization}</p>
-                    )}
-                    <p className="text-sm mt-1" style={{color: '#6B7556aa'}}>
-                      {new Date(a.appointmentDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} at {a.timeSlot}
-                    </p>
-                    <p className="text-sm mt-1" style={{color: '#6B7556aa'}}>Reason: {a.reason}</p>
-                  </div>
-                  {user?.role === 'doctor' && a.status !== 'completed' && a.status !== 'cancelled' && (
-                    <div className="flex gap-2">
-                      {a.status === 'pending' && (
-                        <button onClick={() => updateStatus(a._id, 'confirmed')} className="text-xs px-3 py-1.5 rounded-lg transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>Confirm</button>
-                      )}
-                      {a.status === 'confirmed' && (
-                        <button onClick={() => updateStatus(a._id, 'completed')} className="text-xs px-3 py-1.5 rounded-lg transition-colors" style={{backgroundColor: '#6B755588', color: '#FBEAD6'}}>Complete</button>
-                      )}
-                      <button onClick={() => updateStatus(a._id, 'cancelled')} className="text-xs px-3 py-1.5 rounded-lg transition-colors" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755555'}}>Cancel</button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
