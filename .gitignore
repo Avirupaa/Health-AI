@@ -4,7 +4,7 @@ node_modules/
 # Environment variables (NEVER push API keys)
 .env
 backend/.env
-frontend/.env
+
 
 # Logs & OS files
 *.log

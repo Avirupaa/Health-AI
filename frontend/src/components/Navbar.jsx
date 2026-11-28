@@ -10,6 +10,7 @@ const patientLinks = [
 
 const doctorLinks = [
   { to: '/dashboard', label: 'Dashboard' },
+  { to: '/upload', label: 'Upload' },
   { to: '/appointments', label: 'Appointments' },
 ];
 

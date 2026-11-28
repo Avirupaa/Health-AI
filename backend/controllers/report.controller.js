@@ -4,6 +4,7 @@ import { extractTextFromPdfBuffer, uploadPdfToCloudinary } from "../services/pdf
 import { generateReportSummary } from "../services/ai/gemini.service.js";
 import { indexReportForRag } from "../services/rag/rag.service.js";
 import { ApiError } from "../utils/ApiError.js";
+import PDFDocument from "pdfkit";
 
 // @desc    Upload PDF report, store on Cloudinary, save to DB, and run AI summary + RAG indexing
 // @route   POST /api/reports/upload
@@ -109,6 +110,48 @@ export const getMyReports = async (req, res, next) => {
       count: reports.length,
       reports,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Generate and stream a PDF of the AI summary
+// @route   GET /api/reports/:id/pdf-url
+export const getSignedPdfUrl = async (req, res, next) => {
+  try {
+    const report = await Report.findById(req.params.id).select("patientId title extractedText aiSummary createdAt");
+    if (!report) throw new ApiError(404, "Report not found.");
+    if (req.user.role === "patient" && report.patientId.toString() !== req.user._id.toString())
+      throw new ApiError(403, "Access denied.");
+
+    const isPending = !report.aiSummary || report.aiSummary.startsWith("Summary pending") || report.aiSummary.startsWith("AI summary is pending");
+    const content = isPending ? report.extractedText : report.aiSummary;
+    const date = new Date(report.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+
+    const doc = new PDFDocument({ margin: 50, size: "A4" });
+    const filename = `${report.title.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
+    doc.pipe(res);
+
+    // Header
+    doc.fontSize(20).fillColor("#4a5240").text(report.title, { align: "left" });
+    doc.fontSize(10).fillColor("#888").text(date, { align: "left" });
+    doc.moveDown(1);
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#c8b89a").stroke();
+    doc.moveDown(1);
+
+    // Body — strip markdown symbols for clean PDF text
+    const plain = content
+      .replace(/#{1,6}\s*/g, "")
+      .replace(/\*\*(.*?)\*\*/g, "$1")
+      .replace(/\*(.*?)\*/g, "$1")
+      .replace(/`{1,3}(.*?)`{1,3}/g, "$1")
+      .replace(/^[-*]\s+/gm, "• ");
+
+    doc.fontSize(11).fillColor("#2c2c2c").text(plain, { align: "left", lineGap: 4 });
+    doc.end();
   } catch (error) {
     next(error);
   }

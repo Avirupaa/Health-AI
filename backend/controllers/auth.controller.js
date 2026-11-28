@@ -61,7 +61,7 @@ export const login = async (req, res, next) => {
       return next(new ApiError(400, "Please provide email and password"));
     }
 
-    const user = await User.findOne({ email }).select("+password");
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select("+password");
     if (!user || !(await user.comparePassword(password))) {
       return next(new ApiError(401, "Invalid email or password"));
     }
