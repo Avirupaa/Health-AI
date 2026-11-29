@@ -5,12 +5,23 @@ const appointmentSchema = new mongoose.Schema(
     patientId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+    },
+    patientName: {
+      type: String,
+      trim: true,
     },
     doctorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
+    },
+    doctorName: {
+      type: String,
       required: true,
+      trim: true,
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
     },
     appointmentDate: {
       type: Date,

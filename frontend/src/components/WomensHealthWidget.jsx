@@ -92,10 +92,10 @@ export default function WomensHealthWidget() {
   const [tab, setTab] = useState('period');
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end">
       {open && (
-        <div className="mb-3 rounded-2xl shadow-2xl w-80" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B7556'}}>
-          <div className="px-4 py-3 flex items-center justify-between rounded-t-2xl" style={{backgroundColor: '#6B7556'}}>
+        <div className="mb-3 rounded-2xl shadow-2xl w-[calc(100vw-2rem)] max-w-80 max-h-[75dvh] overflow-y-auto" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B7556'}}>
+          <div className="px-4 py-3 flex items-center justify-between rounded-t-2xl sticky top-0" style={{backgroundColor: '#6B7556'}}>
             <span className="font-semibold text-sm" style={{color: '#FBEAD6'}}>🌸 Women's Health</span>
             <button onClick={() => setOpen(false)} className="text-lg leading-none" style={{color: '#FBEAD6'}}>×</button>
           </div>
@@ -122,7 +122,7 @@ export default function WomensHealthWidget() {
       )}
       <button
         onClick={() => setOpen(p => !p)}
-        className="w-14 h-14 rounded-full shadow-lg flex items-center justify-center text-2xl transition-transform hover:scale-110"
+        className="w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg flex items-center justify-center text-xl sm:text-2xl transition-transform hover:scale-110"
         style={{backgroundColor: '#6B7556'}}
         title="Women's Health"
       >

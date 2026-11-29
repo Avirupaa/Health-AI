@@ -38,7 +38,7 @@ export const startAppointmentReminderJob = () => {
               <p>Hello <strong>${appt.patientId.name}</strong>,</p>
               <p>You have a confirmed appointment scheduled within the next 24 hours:</p>
               <ul>
-                <li><strong>Doctor:</strong> Dr. ${appt.doctorId.name} (${appt.doctorId.specialization || "General"})</li>
+                <li><strong>Doctor:</strong> Dr. ${appt.doctorId?.name || appt.doctorName} (${appt.doctorId?.specialization || "General"})</li>
                 <li><strong>Date:</strong> ${new Date(appt.appointmentDate).toDateString()}</li>
                 <li><strong>Time:</strong> ${appt.timeSlot}</li>
                 <li><strong>Reason:</strong> ${appt.reason}</li>

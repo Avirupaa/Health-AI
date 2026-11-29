@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { validatePersonName } from '../utils/validation';
+
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'patient', age: '', gender: 'male', specialization: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'patient', dob: '', gender: 'male', specialization: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -14,9 +23,29 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const nameLabel = form.role === 'doctor' ? 'Doctor name' : 'Patient name';
+    const nameCheck = validatePersonName(form.name, nameLabel);
+    if (!nameCheck.valid) {
+      setError(nameCheck.message);
+      return;
+    }
+
+    if (form.dob) {
+      const picked = new Date(form.dob);
+      if (isNaN(picked.getTime()) || picked > new Date()) {
+        setError('Date of birth must be a valid past date.');
+        return;
+      }
+    }
+
     setLoading(true);
     try {
-      await register({ ...form, age: form.age ? Number(form.age) : undefined });
+      await register({
+        ...form,
+        name: nameCheck.value,
+        dob: form.dob || undefined,
+      });
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
@@ -29,24 +58,24 @@ export default function Register() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{backgroundColor: '#FBEAD6'}}>
-      <div className="rounded-2xl shadow-lg p-8 w-full max-w-md" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755633'}}>
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold" style={{color: '#6B7556'}}>Health AI</h1>
+      <div className="rounded-2xl shadow-lg p-5 sm:p-8 w-full max-w-md" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755633'}}>
+        <div className="text-center mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold" style={{color: '#6B7556'}}>Health AI</h1>
           <p className="mt-1 text-sm" style={{color: '#6B7556cc'}}>Medical Report Intelligence</p>
         </div>
-        <h2 className="text-xl font-semibold mb-6" style={{color: '#6B7556'}}>Create Account</h2>
+        <h2 className="text-xl font-semibold mb-5 sm:mb-6" style={{color: '#6B7556'}}>Create Account</h2>
         {error && <div className="text-sm p-3 rounded-lg mb-4" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Full Name</label>
-              <input type="text" required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.name} onChange={set('name')} />
+              <input type="text" required placeholder={form.role === 'doctor' ? 'e.g. Dr. Sarah Jenkins' : 'e.g. Alex Morgan'} className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.name} onChange={set('name')} />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Email</label>
               <input type="email" required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.email} onChange={set('email')} />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Password</label>
               <input type="password" required minLength={6} className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.password} onChange={set('password')} />
             </div>
@@ -65,18 +94,18 @@ export default function Register() {
                 <option value="other">Other</option>
               </select>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Age</label>
-              <input type="number" min={1} className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.age} onChange={set('age')} />
+            <div className={form.role === 'doctor' ? '' : 'sm:col-span-2'}>
+              <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Date of Birth</label>
+              <input type="date" required={form.role === 'patient'} max={getTodayDateString()} className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.dob} onChange={set('dob')} />
             </div>
             {form.role === 'doctor' && (
               <div>
                 <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Specialization</label>
-                <input type="text" className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.specialization} onChange={set('specialization')} />
+                <input type="text" placeholder="e.g. Cardiology" className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={inputStyle} value={form.specialization} onChange={set('specialization')} />
               </div>
             )}
           </div>
-          <button type="submit" disabled={loading} className="w-full py-2 rounded-lg font-medium disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
+          <button type="submit" disabled={loading} className="w-full py-2.5 rounded-lg font-medium disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
             {loading ? 'Creating account...' : 'Create Account'}
           </button>
         </form>
