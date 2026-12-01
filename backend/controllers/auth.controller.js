@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import {
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -384,6 +385,42 @@ export const resetPassword = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: "Password updated successfully. Please log in.",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete logged-in user's account
+// @route   DELETE /api/auth/delete-account
+// @access  Private
+// @desc    Delete logged-in user's account
+// @route   DELETE /api/auth/delete-account
+// @access  Private
+export const deleteAccount = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id).select("+password");
+
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+
+    // Optional: verify password if provided in request body
+    const { password } = req.body || {};
+    if (password) {
+      const isMatch = await bcrypt.compare(password, user.password);
+      if (!isMatch) {
+        res.status(401);
+        throw new Error("Incorrect password");
+      }
+    }
+
+    await user.deleteOne();
+
+    res.status(200).json({
+      success: true,
+      message: "Account deleted successfully.",
     });
   } catch (error) {
     next(error);
