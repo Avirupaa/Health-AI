@@ -2,8 +2,13 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import crypto from "crypto";
-import { sendPasswordResetEmail } from "../services/notifications/email.service.js";
+import {
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+} from "../services/notifications/email.service.js";
 import { validatePersonName } from "../utils/validation.js";
+
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 const signToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -21,6 +26,7 @@ const serializeUser = (user) => ({
   age: user.age,
   dob: user.dob,
   gender: user.gender,
+  isVerified: user.isVerified,
   createdAt: user.createdAt,
 });
 
@@ -60,6 +66,11 @@ export const register = async (req, res, next) => {
       return next(new ApiError(400, "Name, email, and password are required"));
     }
 
+    const normalizedEmail = email.toLowerCase().trim();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return next(new ApiError(400, "Please provide a valid email address"));
+    }
+
     const userRole = role === "doctor" ? "doctor" : "patient";
     const nameLabel = userRole === "doctor" ? "Doctor name" : "Patient name";
     const nameCheck = validatePersonName(name, nameLabel);
@@ -72,13 +83,18 @@ export const register = async (req, res, next) => {
       return next(new ApiError(400, dobCheck.message));
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return next(new ApiError(400, "An account with this email already exists"));
     }
 
     const resolvedAge = dobCheck.value ? computeAge(dobCheck.value) : age;
+
+    const verifyToken = crypto.randomBytes(32).toString("hex");
+    const hashedVerifyToken = crypto
+      .createHash("sha256")
+      .update(verifyToken)
+      .digest("hex");
 
     const user = await User.create({
       name: nameCheck.value,
@@ -89,14 +105,103 @@ export const register = async (req, res, next) => {
       age: resolvedAge,
       dob: dobCheck.value,
       gender,
+      isVerified: false,
+      emailVerifyToken: hashedVerifyToken,
+      emailVerifyExpire: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
     });
 
-    const token = signToken(user._id);
+    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verifyToken}`;
+
+    try {
+      await sendVerificationEmail({
+        email: user.email,
+        name: user.name,
+        verifyUrl,
+      });
+    } catch (err) {
+      // Remove unverified record if email delivery fails so the user can try again
+      await User.findByIdAndDelete(user._id);
+      return next(new ApiError(500, `Verification email could not be sent: ${err.message}`));
+    }
 
     res.status(201).json({
       success: true,
-      token,
+      requiresVerification: true,
+      message: "Registration successful! Please check your email to verify your account before logging in.",
       user: serializeUser(user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/auth/verify-email/:token
+export const verifyEmail = async (req, res, next) => {
+  try {
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(req.params.token)
+      .digest("hex");
+
+    const user = await User.findOne({
+      emailVerifyToken: hashedToken,
+      emailVerifyExpire: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return next(new ApiError(400, "Invalid or expired verification link"));
+    }
+
+    user.isVerified = true;
+    user.emailVerifyToken = undefined;
+    user.emailVerifyExpire = undefined;
+    await user.save({ validateBeforeSave: false });
+
+    res.status(200).json({
+      success: true,
+      message: "Email verified successfully! You can now log in.",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/auth/resend-verification
+export const resendVerification = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return next(new ApiError(400, "Please provide your email address"));
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    if (!user) {
+      return next(new ApiError(404, "No account found with that email address"));
+    }
+
+    if (user.isVerified) {
+      return next(new ApiError(400, "This email is already verified. Please log in."));
+    }
+
+    const verifyToken = crypto.randomBytes(32).toString("hex");
+    user.emailVerifyToken = crypto
+      .createHash("sha256")
+      .update(verifyToken)
+      .digest("hex");
+    user.emailVerifyExpire = Date.now() + 24 * 60 * 60 * 1000;
+    await user.save({ validateBeforeSave: false });
+
+    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verifyToken}`;
+
+    await sendVerificationEmail({
+      email: user.email,
+      name: user.name,
+      verifyUrl,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Verification email resent. Please check your inbox.",
     });
   } catch (error) {
     next(error);
@@ -112,9 +217,20 @@ export const login = async (req, res, next) => {
       return next(new ApiError(400, "Please provide email and password"));
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() }).select("+password");
+    const normalizedEmail = email.toLowerCase().trim();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return next(new ApiError(400, "Please enter a valid email address"));
+    }
+
+    const user = await User.findOne({ email: normalizedEmail }).select("+password");
     if (!user || !(await user.comparePassword(password))) {
       return next(new ApiError(401, "Invalid email or password"));
+    }
+
+    if (!user.isVerified) {
+      return next(
+        new ApiError(403, "Please verify your email address before logging in. Check your inbox for the verification link.")
+      );
     }
 
     const token = signToken(user._id);
@@ -260,6 +376,7 @@ export const resetPassword = async (req, res, next) => {
     if (!user) throw new ApiError(400, "Invalid or expired reset link");
 
     user.password = password;
+    user.isVerified = true; // Confirm email ownership since they clicked the email link
     user.resetPasswordToken = undefined;
     user.resetPasswordExpire = undefined;
     await user.save();
