@@ -46,7 +46,7 @@ const userSchema = new mongoose.Schema(
     },
     isVerified: {
       type: Boolean,
-      default: false,
+      default: true,
     },
     emailVerifyToken: String,
     emailVerifyExpire: Date,

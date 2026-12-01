@@ -157,6 +157,20 @@ export const getSignedPdfUrl = async (req, res, next) => {
   }
 };
 
+// @desc    Delete a report and its chunks
+// @route   DELETE /api/reports/:id
+export const deleteReport = async (req, res, next) => {
+  try {
+    const report = await Report.findOne({ _id: req.params.id, patientId: req.user._id });
+    if (!report) throw new ApiError(404, "Report not found.");
+    await ReportChunk.deleteMany({ reportId: report._id });
+    await report.deleteOne();
+    res.status(200).json({ success: true, message: "Report deleted." });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get single report details (including AI summary)
 // @route   GET /api/reports/:id
 export const getReportById = async (req, res, next) => {

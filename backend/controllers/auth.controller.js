@@ -1,5 +1,8 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.model.js";
+import Report from "../models/Report.model.js";
+import ReportChunk from "../models/ReportChunk.model.js";
+import Appointment from "../models/Appointment.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
@@ -27,9 +30,20 @@ const serializeUser = (user) => ({
   age: user.age,
   dob: user.dob,
   gender: user.gender,
-  isVerified: user.isVerified,
+  isEmailVerified: user.isVerified !== false,
+  isVerified: user.isVerified !== false,
   createdAt: user.createdAt,
 });
+
+function createEmailVerificationToken(user) {
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  user.emailVerifyToken = crypto
+    .createHash("sha256")
+    .update(rawToken)
+    .digest("hex");
+  user.emailVerifyExpire = Date.now() + 24 * 60 * 60 * 1000;
+  return rawToken;
+}
 
 function parseAndValidateDob(rawDob) {
   if (!rawDob) return { valid: true, value: undefined };
@@ -91,13 +105,7 @@ export const register = async (req, res, next) => {
 
     const resolvedAge = dobCheck.value ? computeAge(dobCheck.value) : age;
 
-    const verifyToken = crypto.randomBytes(32).toString("hex");
-    const hashedVerifyToken = crypto
-      .createHash("sha256")
-      .update(verifyToken)
-      .digest("hex");
-
-    const user = await User.create({
+    const user = new User({
       name: nameCheck.value,
       email: normalizedEmail,
       password,
@@ -107,28 +115,32 @@ export const register = async (req, res, next) => {
       dob: dobCheck.value,
       gender,
       isVerified: false,
-      emailVerifyToken: hashedVerifyToken,
-      emailVerifyExpire: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
     });
 
-    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verifyToken}`;
+    const verificationToken = createEmailVerificationToken(user);
+    await user.save();
 
+    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verificationToken}`;
+    let emailSent = true;
     try {
       await sendVerificationEmail({
         email: user.email,
         name: user.name,
         verifyUrl,
       });
-    } catch (err) {
-      // Remove unverified record if email delivery fails so the user can try again
-      await User.findByIdAndDelete(user._id);
-      return next(new ApiError(500, `Verification email could not be sent: ${err.message}`));
+    } catch (mailErr) {
+      emailSent = false;
+      console.error("Verification email failed:", mailErr.message);
     }
 
     res.status(201).json({
       success: true,
       requiresVerification: true,
-      message: "Registration successful! Please check your email to verify your account before logging in.",
+      emailSent,
+      email: user.email,
+      message: emailSent
+        ? "Account created! Please check your email to verify your account before signing in."
+        : "Account created, but we could not send the verification email right now. Please click Resend Verification Email.",
       user: serializeUser(user),
     });
   } catch (error) {
@@ -161,6 +173,8 @@ export const verifyEmail = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: "Email verified successfully! You can now log in.",
+      token: signToken(user._id),
+      user: serializeUser(user),
     });
   } catch (error) {
     next(error);
@@ -180,7 +194,7 @@ export const resendVerification = async (req, res, next) => {
       return next(new ApiError(404, "No account found with that email address"));
     }
 
-    if (user.isVerified) {
+    if (user.isVerified !== false) {
       return next(new ApiError(400, "This email is already verified. Please log in."));
     }
 
@@ -228,10 +242,13 @@ export const login = async (req, res, next) => {
       return next(new ApiError(401, "Invalid email or password"));
     }
 
-    if (!user.isVerified) {
-      return next(
-        new ApiError(403, "Please verify your email address before logging in. Check your inbox for the verification link.")
-      );
+    if (user.isVerified === false) {
+      return res.status(403).json({
+        success: false,
+        code: "EMAIL_NOT_VERIFIED",
+        email: user.email,
+        message: "Please verify your email address before signing in.",
+      });
     }
 
     const token = signToken(user._id);
@@ -298,6 +315,34 @@ export const updateProfile = async (req, res, next) => {
     res.status(200).json({
       success: true,
       user: serializeUser(user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/auth/profile
+export const deleteMyAccount = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    const user = await User.findById(userId);
+    if (!user) {
+      return next(new ApiError(404, "User not found"));
+    }
+
+    await Promise.all([
+      ReportChunk.deleteMany({ patientId: userId }),
+      Report.deleteMany({ patientId: userId }),
+      Appointment.deleteMany({
+        $or: [{ patientId: userId }, { doctorId: userId }, { createdBy: userId }],
+      }),
+    ]);
+
+    await User.findByIdAndDelete(userId);
+
+    res.status(200).json({
+      success: true,
+      message: "Account deleted successfully",
     });
   } catch (error) {
     next(error);

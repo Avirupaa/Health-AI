@@ -31,17 +31,17 @@ export const sendVerificationEmail = async ({ email, name, verifyUrl }) => {
     to: email,
     subject: "Health AI — Verify Your Email Address",
     html: `
-      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px;">
-        <h2 style="color: #0f766e;">Verify Your Health AI Account</h2>
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px; background-color: #FBEAD6; color: #3a3a2a;">
+        <h2 style="color: #6B7556; margin-top: 0;">Verify Your Health AI Account</h2>
         <p>Hi <strong>${name}</strong>,</p>
-        <p>Thanks for signing up for Health AI. Click the button below to verify your email address and activate your account. This link expires in <strong>24 hours</strong>:</p>
+        <p>Welcome to <strong>Health AI</strong>! Please confirm your email address by clicking the button below. This link expires in <strong>24 hours</strong>:</p>
         <div style="margin: 24px 0; text-align: center;">
-          <a href="${verifyUrl}" style="background-color: #0f766e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+          <a href="${verifyUrl}" style="background-color: #6B7556; color: #FBEAD6; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
             Verify Email
           </a>
         </div>
-        <p style="color: #475569; font-size: 13px;">Or paste this link into your browser:<br/>
-          <a href="${verifyUrl}" style="color: #0f766e;">${verifyUrl}</a>
+        <p style="color: #5a5a3a; font-size: 13px;">Or paste this link into your browser:<br/>
+          <a href="${verifyUrl}" style="color: #6B7556; word-break: break-all;">${verifyUrl}</a>
         </p>
         <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">If you did not create a Health AI account, you can safely ignore this email.</p>
       </div>

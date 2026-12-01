@@ -1,7 +1,5 @@
 import { useState } from 'react';
 
-const CYCLE_EMOJIS = ['🌸', '🌺', '🌼', '🌻', '🌹'];
-
 function PeriodTracker() {
   const [lastPeriod, setLastPeriod] = useState('');
   const [cycleLength, setCycleLength] = useState(28);
@@ -26,22 +24,53 @@ function PeriodTracker() {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium mb-1" style={{color: '#6B7556'}}>Last period start date</label>
-        <input type="date" className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={{backgroundColor: '#FBEAD6', border: '1px solid #E5BCA9', color: '#6B7556'}} value={lastPeriod} onChange={e => setLastPeriod(e.target.value)} />
+        <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1">
+          Last period start date
+        </label>
+        <input
+          type="date"
+          className="input-modern"
+          value={lastPeriod}
+          onChange={e => setLastPeriod(e.target.value)}
+        />
       </div>
       <div>
-        <label className="block text-xs font-medium mb-1" style={{color: '#6B7556'}}>Cycle length (days)</label>
-        <input type="number" min={21} max={45} className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={{backgroundColor: '#FBEAD6', border: '1px solid #E5BCA9', color: '#6B7556'}} value={cycleLength} onChange={e => setCycleLength(e.target.value)} />
+        <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1">
+          Cycle length (days)
+        </label>
+        <input
+          type="number"
+          min={21}
+          max={45}
+          className="input-modern"
+          value={cycleLength}
+          onChange={e => setCycleLength(e.target.value)}
+        />
       </div>
-      <button onClick={calculate} className="w-full py-2 rounded-lg text-sm font-medium transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
-        Calculate
+      <button
+        onClick={calculate}
+        className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] transition-colors shadow-sm"
+      >
+        Calculate Cycle
       </button>
       {result && (
-        <div className="rounded-lg p-3 space-y-2 text-sm" style={{backgroundColor: '#FBEAD6', border: '1px solid #E5BCA9'}}>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Day of cycle</span><span className="font-semibold" style={{color: '#6B7556'}}>Day {result.dayOfCycle}</span></div>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Next period</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.nextPeriod)}</span></div>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Ovulation</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.ovulation)}</span></div>
-          <div className="flex flex-col gap-0.5"><span style={{color: '#6B7556'}}>Fertile window</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.fertileStart)} – {fmt(result.ovulation)}</span></div>
+        <div className="rounded-xl p-3 space-y-2 text-xs bg-[#FBEAD6] border border-[#6B7556]/25">
+          <div className="flex justify-between">
+            <span className="text-[#6B7556]">Day of cycle</span>
+            <span className="font-semibold text-[#3b422e]">Day {result.dayOfCycle}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#6B7556]">Next period</span>
+            <span className="font-semibold text-[#3b422e]">{fmt(result.nextPeriod)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#6B7556]">Ovulation</span>
+            <span className="font-semibold text-[#3b422e]">{fmt(result.ovulation)}</span>
+          </div>
+          <div className="flex flex-col gap-0.5 pt-1 border-t border-[#6B7556]/20">
+            <span className="text-[#6B7556]">Fertile window</span>
+            <span className="font-semibold text-[#3b422e]">{fmt(result.fertileStart)} – {fmt(result.ovulation)}</span>
+          </div>
         </div>
       )}
     </div>
@@ -70,17 +99,36 @@ function PregnancyTracker() {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs font-medium mb-1" style={{color: '#6B7556'}}>First day of last period (LMP)</label>
-        <input type="date" className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={{backgroundColor: '#FBEAD6', border: '1px solid #E5BCA9', color: '#6B7556'}} value={lmp} onChange={e => setLmp(e.target.value)} />
+        <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1">
+          First day of last period (LMP)
+        </label>
+        <input
+          type="date"
+          className="input-modern"
+          value={lmp}
+          onChange={e => setLmp(e.target.value)}
+        />
       </div>
-      <button onClick={calculate} className="w-full py-2 rounded-lg text-sm font-medium transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
-        Calculate
+      <button
+        onClick={calculate}
+        className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] transition-colors shadow-sm"
+      >
+        Calculate Timeline
       </button>
       {result && result.daysPregnant >= 0 && (
-        <div className="rounded-lg p-3 space-y-2 text-sm" style={{backgroundColor: '#FBEAD6', border: '1px solid #E5BCA9'}}>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Pregnancy</span><span className="font-semibold" style={{color: '#6B7556'}}>{result.weeksPregnant}w {result.daysExtra}d</span></div>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Trimester</span><span className="font-semibold" style={{color: '#6B7556'}}>{result.trimester}</span></div>
-          <div className="flex justify-between"><span style={{color: '#6B7556'}}>Due date</span><span className="font-semibold" style={{color: '#6B7556'}}>{fmt(result.due)}</span></div>
+        <div className="rounded-xl p-3 space-y-2 text-xs bg-[#FBEAD6] border border-[#6B7556]/25">
+          <div className="flex justify-between">
+            <span className="text-[#6B7556]">Pregnancy</span>
+            <span className="font-semibold text-[#3b422e]">{result.weeksPregnant}w {result.daysExtra}d</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#6B7556]">Trimester</span>
+            <span className="font-semibold text-[#3b422e]">{result.trimester}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#6B7556]">Estimated due date</span>
+            <span className="font-semibold text-[#3b422e]">{fmt(result.due)}</span>
+          </div>
         </div>
       )}
     </div>
@@ -92,24 +140,32 @@ export default function WomensHealthWidget() {
   const [tab, setTab] = useState('period');
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end">
+    <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end">
       {open && (
-        <div className="mb-3 rounded-2xl shadow-2xl w-[calc(100vw-2rem)] max-w-80 max-h-[75dvh] overflow-y-auto" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B7556'}}>
-          <div className="px-4 py-3 flex items-center justify-between rounded-t-2xl sticky top-0" style={{backgroundColor: '#6B7556'}}>
-            <span className="font-semibold text-sm" style={{color: '#FBEAD6'}}>🌸 Women's Health</span>
-            <button onClick={() => setOpen(false)} className="text-lg leading-none" style={{color: '#FBEAD6'}}>×</button>
+        <div className="mb-3 rounded-2xl shadow-2xl w-[calc(100vw-1.5rem)] max-w-80 max-h-[75dvh] overflow-y-auto bg-[#E5BCA9] border border-[#6B7556]">
+          <div className="px-4 py-3 flex items-center justify-between rounded-t-2xl sticky top-0 bg-[#6B7556] text-[#FBEAD6]">
+            <div className="flex items-center gap-2">
+              <span className="text-base">🌸</span>
+              <span className="font-display font-semibold text-sm">Women's Health</span>
+            </div>
+            <button
+              onClick={() => setOpen(false)}
+              className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/15 text-lg leading-none transition-colors"
+              aria-label="Close Women's Health widget"
+            >
+              ×
+            </button>
           </div>
-          <div className="flex" style={{borderBottom: '1px solid #6B755644'}}>
+          <div className="p-2 bg-[#d9ad99]/50 border-b border-[#6B7556]/25 grid grid-cols-2 gap-1.5">
             {['period', 'pregnancy'].map(t => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
-                className="flex-1 py-2 text-xs font-medium transition-colors"
-                style={{
-                  backgroundColor: tab === t ? '#FBEAD6' : 'transparent',
-                  color: '#6B7556',
-                  borderBottom: tab === t ? '2px solid #6B7556' : '2px solid transparent'
-                }}
+                className={`py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  tab === t
+                    ? 'bg-[#FBEAD6] text-[#4a523b] shadow-sm'
+                    : 'text-[#4a523b]/80 hover:text-[#3b422e]'
+                }`}
               >
                 {t === 'period' ? '🩸 Period' : '🤰 Pregnancy'}
               </button>
@@ -122,9 +178,9 @@ export default function WomensHealthWidget() {
       )}
       <button
         onClick={() => setOpen(p => !p)}
-        className="w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg flex items-center justify-center text-xl sm:text-2xl transition-transform hover:scale-110"
-        style={{backgroundColor: '#6B7556'}}
+        className="w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-lg flex items-center justify-center text-xl sm:text-2xl transition-all hover:scale-105 active:scale-95 bg-[#6B7556] border border-[#FBEAD6]/30"
         title="Women's Health"
+        aria-label="Toggle Women's Health tracker"
       >
         🌸
       </button>

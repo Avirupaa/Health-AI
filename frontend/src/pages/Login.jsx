@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import api from '../lib/api';
+import BrandMark from '../components/BrandMark';
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
+  const [resendStatus, setResendStatus] = useState('');
+  const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [showForgot, setShowForgot] = useState(false);
@@ -19,14 +23,34 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setUnverifiedEmail('');
+    setResendStatus('');
     setLoading(true);
     try {
       await login(form.email, form.password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed');
+      const data = err.response?.data;
+      setError(data?.message || 'Login failed');
+      if (data?.code === 'EMAIL_NOT_VERIFIED') {
+        setUnverifiedEmail(data.email || form.email);
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!unverifiedEmail || resending) return;
+    setResending(true);
+    setResendStatus('');
+    try {
+      const { data } = await api.post('/auth/resend-verification', { email: unverifiedEmail });
+      setResendStatus(data.message || 'Verification email sent! Please check your inbox.');
+    } catch (err) {
+      setResendStatus(err.response?.data?.message || 'Failed to resend verification email.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -46,60 +70,139 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{backgroundColor: '#FBEAD6'}}>
-      <div className="rounded-2xl shadow-lg p-5 sm:p-8 w-full max-w-md" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755633'}}>
-        <div className="text-center mb-6 sm:mb-8">
-          <h1 className="text-2xl sm:text-3xl font-bold" style={{color: '#6B7556'}}>Health AI</h1>
-          <p className="mt-1 text-sm" style={{color: '#6B7556cc'}}>Medical Report Intelligence</p>
+    <div className="app-canvas flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div className="card-surface rounded-3xl p-5 sm:p-9 w-full max-w-md my-auto">
+        <div className="flex flex-col items-center text-center mb-7">
+          <BrandMark size={46} />
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#6B7556] mt-3">
+            Health AI
+          </h1>
+          <p className="mt-1 text-sm text-[#6B7556]/80">Medical Report Intelligence</p>
         </div>
 
         {!showForgot ? (
           <>
-            <h2 className="text-xl font-semibold mb-6" style={{color: '#6B7556'}}>Sign In</h2>
-            {error && <div className="text-sm p-3 rounded-lg mb-4" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>{error}</div>}
+            <h2 className="font-display text-xl font-bold text-[#4a523b] mb-1">Welcome back</h2>
+            <p className="text-sm text-[#6B7556]/85 mb-6">Sign in to access your reports and care tools.</p>
+
+            {error && (
+              <div className="text-sm p-3.5 rounded-xl mb-4 space-y-2 bg-[#FBEAD6] text-[#8b3a3a] border border-[#d4a0a0]">
+                <p>{error}</p>
+                {unverifiedEmail && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleResendVerification}
+                      disabled={resending}
+                      className="text-xs font-semibold underline disabled:opacity-50 text-[#6B7556]"
+                    >
+                      {resending ? 'Sending verification email...' : 'Resend verification email'}
+                    </button>
+                    {resendStatus && <p className="text-xs mt-1 text-[#4a523b]">{resendStatus}</p>}
+                  </div>
+                )}
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Email</label>
-                <input type="email" required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={{backgroundColor: '#FBEAD6', border: '1px solid #6B755655', color: '#6B7556'}} value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} />
+                <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="you@example.com"
+                  className="input-modern"
+                  value={form.email}
+                  onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
+                />
               </div>
               <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="text-sm font-medium" style={{color: '#6B7556'}}>Password</label>
-                  <button type="button" className="text-xs hover:underline" style={{color: '#6B7556'}} onClick={() => setShowForgot(true)}>Forgot password?</button>
+                <div className="flex justify-between items-center mb-1.5">
+                  <label className="text-xs font-semibold uppercase tracking-wide text-[#4a523b]">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-[#4a523b] hover:underline"
+                    onClick={() => setShowForgot(true)}
+                  >
+                    Forgot password?
+                  </button>
                 </div>
-                <input type="password" required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={{backgroundColor: '#FBEAD6', border: '1px solid #6B755655', color: '#6B7556'}} value={form.password} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} />
+                <input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  className="input-modern"
+                  value={form.password}
+                  onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
+                />
               </div>
-              <button type="submit" disabled={loading} className="w-full py-2 rounded-lg font-medium disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] disabled:opacity-50 transition-colors shadow-sm"
+              >
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
             </form>
-            <p className="text-center text-sm mt-6" style={{color: '#6B7556'}}>
+
+            <p className="text-center text-sm mt-6 text-[#4a523b]">
               Don't have an account?{' '}
-              <Link to="/register" className="font-semibold hover:underline" style={{color: '#6B7556'}}>Register</Link>
+              <Link to="/register" className="font-semibold text-[#3b422e] underline-offset-2 hover:underline">
+                Create one
+              </Link>
             </p>
           </>
         ) : (
           <>
-            <h2 className="text-xl font-semibold mb-2" style={{color: '#6B7556'}}>Reset Password</h2>
-            <p className="text-sm mb-6" style={{color: '#6B7556cc'}}>Enter your email and we'll send a reset link.</p>
+            <h2 className="font-display text-xl font-bold text-[#4a523b] mb-1">Reset Password</h2>
+            <p className="text-sm text-[#6B7556]/85 mb-6">Enter your email and we'll send a reset link.</p>
             {resetStatus === 'success' ? (
-              <div className="text-sm p-3 rounded-lg mb-4" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>
+              <div className="text-sm p-3.5 rounded-xl mb-4 bg-[#FBEAD6] text-[#3a5230] border border-[#6B7556]">
                 Check your email for the reset link.
-                {resetUrl && <div className="mt-2 break-all"><span className="font-medium">Dev link: </span><a href={resetUrl} className="underline">{resetUrl}</a></div>}
+                {resetUrl && (
+                  <div className="mt-2 break-all text-xs">
+                    <span className="font-semibold">Dev link: </span>
+                    <a href={resetUrl} className="underline">{resetUrl}</a>
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleForgotPassword} className="space-y-4">
-                {resetStatus && <div className="text-sm p-3 rounded-lg" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>{resetStatus}</div>}
+                {resetStatus && (
+                  <div className="text-sm p-3.5 rounded-xl bg-[#FBEAD6] text-[#8b3a3a] border border-[#d4a0a0]">
+                    {resetStatus}
+                  </div>
+                )}
                 <div>
-                  <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Email</label>
-                  <input type="email" required className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none" style={{backgroundColor: '#FBEAD6', border: '1px solid #6B755655', color: '#6B7556'}} value={resetEmail} onChange={e => { setResetEmail(e.target.value); setResetStatus(''); }} />
+                  <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="you@example.com"
+                    className="input-modern"
+                    value={resetEmail}
+                    onChange={e => { setResetEmail(e.target.value); setResetStatus(''); }}
+                  />
                 </div>
-                <button type="submit" disabled={resetLoading} className="w-full py-2 rounded-lg font-medium disabled:opacity-50" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
+                <button
+                  type="submit"
+                  disabled={resetLoading}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] disabled:opacity-50 transition-colors shadow-sm"
+                >
                   {resetLoading ? 'Sending...' : 'Send Reset Link'}
                 </button>
               </form>
             )}
-            <button className="text-sm mt-4 hover:underline" style={{color: '#6B7556'}} onClick={() => { setShowForgot(false); setResetStatus(''); setResetEmail(''); setResetUrl(''); }}>
+            <button
+              className="text-sm mt-5 font-medium text-[#4a523b] hover:underline"
+              onClick={() => { setShowForgot(false); setResetStatus(''); setResetEmail(''); setResetUrl(''); }}
+            >
               ← Back to Sign In
             </button>
           </>

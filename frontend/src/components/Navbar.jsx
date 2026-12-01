@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/useAuth';
+import BrandMark from './BrandMark';
 
 const patientLinks = [
   { to: '/dashboard', label: 'Reports' },
@@ -17,9 +18,8 @@ const doctorLinks = [
 ];
 
 export default function Navbar() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const [menuPath, setMenuPath] = useState(null);
   const menuOpen = menuPath === location.pathname;
   const setMenuOpen = (next) => {
@@ -28,70 +28,90 @@ export default function Navbar() {
   };
   const links = user?.role === 'doctor' ? doctorLinks : patientLinks;
 
-  const handleLogout = () => {
-    setMenuOpen(false);
-    logout();
-    navigate('/login');
-  };
-
   const isProfileActive = location.pathname === '/profile';
+  const initials = (user?.name || 'U')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase())
+    .join('');
 
   return (
-    <nav className="sticky top-0 z-50" style={{ backgroundColor: '#6B7556', borderBottom: '1px solid #5a6347' }}>
-      <div className="px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-        <Link to="/dashboard" className="text-lg sm:text-xl font-bold shrink-0" style={{ color: '#FBEAD6' }}>
-          Health AI
+    <nav className="sticky top-0 z-50 backdrop-blur-md bg-[#6B7556]/95 border-b border-[#5a6347] shadow-sm">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <Link to="/dashboard" className="flex items-center gap-2.5 shrink-0">
+          <BrandMark size={32} inverted />
+          <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#FBEAD6]">
+            Health AI
+          </span>
         </Link>
 
         {/* Desktop navigation */}
-        <div className="hidden md:flex items-center gap-4 lg:gap-6 min-w-0">
-          {links.map(l => (
-            <Link
-              key={l.to}
-              to={l.to}
-              className="text-sm font-medium transition-colors whitespace-nowrap"
-              style={{ color: location.pathname === l.to ? '#FBEAD6' : '#E5BCA9' }}
-            >
-              {l.label}
-            </Link>
-          ))}
-          <div className="flex items-center gap-3 ml-2 pl-4" style={{ borderLeft: '1px solid #5a6347' }}>
+        <div className="hidden md:flex items-center gap-1 lg:gap-2 min-w-0">
+          {links.map(l => {
+            const active = location.pathname === l.to;
+            return (
+              <Link
+                key={l.to}
+                to={l.to}
+                className={`px-2.5 lg:px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-medium transition-all whitespace-nowrap ${
+                  active
+                    ? 'bg-[#FBEAD6] text-[#6B7556] shadow-sm font-semibold'
+                    : 'text-[#E5BCA9] hover:text-[#FBEAD6] hover:bg-[#5a6347]/70'
+                }`}
+              >
+                {l.label}
+              </Link>
+            );
+          })}
+
+          <div className="flex items-center ml-1.5 lg:ml-2 pl-2.5 lg:pl-3 border-l border-[#5a6347]">
             <Link
               to="/profile"
               title="View Profile"
-              className="flex items-center gap-1.5 text-sm font-medium px-2.5 py-1 rounded-full transition-opacity hover:opacity-90 max-w-[160px]"
-              style={{
-                backgroundColor: isProfileActive ? '#FBEAD6' : '#5a6347',
-                color: isProfileActive ? '#6B7556' : '#FBEAD6',
-              }}
+              className={`flex items-center gap-2 pl-1.5 pr-2.5 lg:pr-3 py-1 rounded-full text-xs lg:text-sm font-medium transition-all max-w-[125px] lg:max-w-[175px] border ${
+                isProfileActive
+                  ? 'bg-[#FBEAD6] text-[#6B7556] border-[#FBEAD6] shadow-sm font-semibold'
+                  : 'bg-[#5a6347] text-[#FBEAD6] border-[#FBEAD6]/20 hover:border-[#FBEAD6]/50'
+              }`}
             >
+              <span
+                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                  isProfileActive ? 'bg-[#6B7556] text-[#FBEAD6]' : 'bg-[#E5BCA9] text-[#4a523b]'
+                }`}
+              >
+                {initials}
+              </span>
               <span className="truncate">{user?.name}</span>
             </Link>
-            <button onClick={handleLogout} className="text-sm font-medium whitespace-nowrap hover:underline" style={{ color: '#FBEAD6' }}>
-              Logout
-            </button>
           </div>
         </div>
 
         {/* Mobile controls */}
-        <div className="flex md:hidden items-center gap-2 min-w-0">
+        <div className="flex md:hidden items-center gap-1.5 min-w-0">
           <Link
             to="/profile"
-            className="text-xs font-medium px-2.5 py-1 rounded-full truncate max-w-[120px]"
-            style={{
-              backgroundColor: isProfileActive ? '#FBEAD6' : '#5a6347',
-              color: isProfileActive ? '#6B7556' : '#FBEAD6',
-            }}
+            className={`flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full text-xs font-medium max-w-[105px] sm:max-w-[140px] border transition-colors ${
+              isProfileActive
+                ? 'bg-[#FBEAD6] text-[#6B7556] border-[#FBEAD6]'
+                : 'bg-[#5a6347] text-[#FBEAD6] border-[#FBEAD6]/20'
+            }`}
           >
-            {user?.name || 'Profile'}
+            <span
+              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                isProfileActive ? 'bg-[#6B7556] text-[#FBEAD6]' : 'bg-[#E5BCA9] text-[#4a523b]'
+              }`}
+            >
+              {initials}
+            </span>
+            <span className="truncate">{user?.name || 'Profile'}</span>
           </Link>
           <button
             type="button"
             onClick={() => setMenuOpen(o => !o)}
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={menuOpen}
-            className="p-2 rounded-lg"
-            style={{ color: '#FBEAD6', backgroundColor: '#5a6347' }}
+            className="p-2 rounded-xl bg-[#5a6347] text-[#FBEAD6] hover:bg-[#4e563d] transition-colors shrink-0"
           >
             {menuOpen ? (
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -108,42 +128,42 @@ export default function Navbar() {
 
       {/* Mobile dropdown menu */}
       {menuOpen && (
-        <div className="md:hidden px-4 pb-4 pt-2 flex flex-col gap-1" style={{ backgroundColor: '#6B7556', borderTop: '1px solid #5a6347' }}>
-          {links.map(l => (
-            <Link
-              key={l.to}
-              to={l.to}
-              onClick={() => setMenuOpen(false)}
-              className="px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
-              style={{
-                backgroundColor: location.pathname === l.to ? '#5a6347' : 'transparent',
-                color: location.pathname === l.to ? '#FBEAD6' : '#E5BCA9',
-              }}
-            >
-              {l.label}
-            </Link>
-          ))}
+        <div className="md:hidden px-4 pb-4 pt-2 flex flex-col gap-1 bg-[#6B7556] border-t border-[#5a6347] max-h-[calc(100dvh-4rem)] overflow-y-auto">
+          {links.map(l => {
+            const active = location.pathname === l.to;
+            return (
+              <Link
+                key={l.to}
+                to={l.to}
+                onClick={() => setMenuOpen(false)}
+                className={`px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-[#FBEAD6] text-[#6B7556] font-semibold'
+                    : 'text-[#E5BCA9] hover:bg-[#5a6347] hover:text-[#FBEAD6]'
+                }`}
+              >
+                {l.label}
+              </Link>
+            );
+          })}
           <Link
             to="/profile"
             onClick={() => setMenuOpen(false)}
-            className="px-3 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-between"
-            style={{
-              backgroundColor: isProfileActive ? '#5a6347' : 'transparent',
-              color: isProfileActive ? '#FBEAD6' : '#E5BCA9',
-            }}
+            className={`px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors flex items-center justify-between ${
+              isProfileActive
+                ? 'bg-[#FBEAD6] text-[#6B7556] font-semibold'
+                : 'text-[#E5BCA9] hover:bg-[#5a6347] hover:text-[#FBEAD6]'
+            }`}
           >
-            <span>Profile ({user?.name})</span>
-            <span className="text-xs px-2 py-0.5 rounded-full capitalize" style={{ backgroundColor: '#FBEAD6', color: '#6B7556' }}>
+            <span className="truncate">Profile ({user?.name})</span>
+            <span
+              className={`text-xs px-2 py-0.5 rounded-full capitalize font-semibold ${
+                isProfileActive ? 'bg-[#6B7556] text-[#FBEAD6]' : 'bg-[#FBEAD6] text-[#6B7556]'
+              }`}
+            >
               {user?.role}
             </span>
           </Link>
-          <button
-            onClick={handleLogout}
-            className="mt-1 px-3 py-2.5 rounded-lg text-sm font-semibold text-left"
-            style={{ backgroundColor: '#5a6347', color: '#FBEAD6' }}
-          >
-            Logout
-          </button>
         </div>
       )}
     </nav>

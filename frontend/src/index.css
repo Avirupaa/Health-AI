@@ -1,7 +1,115 @@
 @import "tailwindcss";
 
+:root {
+  --bg-canvas: #fbead6;
+  --bg-surface: #e5bca9;
+  --bg-surface-soft: #f5dccb;
+  --bg-input: #fbead6;
+  --brand: #6b7556;
+  --brand-hover: #5a6347;
+  --brand-soft: #6b75561f;
+  --ink: #4a523b;
+  --ink-strong: #3b422e;
+  --ink-muted: #6b7556b8;
+  --border: #6b755633;
+}
+
 html,
 body {
   max-width: 100%;
   overflow-x: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--ink-strong);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.app-canvas {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(229, 188, 169, 0.35) 0%, transparent 42%),
+    radial-gradient(circle at 88% 8%, rgba(107, 117, 86, 0.1) 0%, transparent 38%),
+    #fbead6;
+}
+
+.card-surface {
+  background-color: #e5bca9;
+  border: 1px solid rgba(107, 117, 86, 0.22);
+  box-shadow: 0 2px 6px rgba(90, 99, 71, 0.08), 0 12px 28px rgba(90, 99, 71, 0.08);
+}
+
+.card-cream {
+  background-color: #fbead6;
+  border: 1px solid rgba(107, 117, 86, 0.22);
+  box-shadow: 0 2px 6px rgba(90, 99, 71, 0.06), 0 10px 24px rgba(90, 99, 71, 0.07);
+}
+
+.input-modern {
+  background-color: #fbead6;
+  border: 1px solid rgba(107, 117, 86, 0.35);
+  color: #4a523b;
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.input-modern:focus {
+  background-color: #fff6ec;
+  border-color: #6b7556;
+  box-shadow: 0 0 0 3px rgba(107, 117, 86, 0.18);
+}
+
+.input-modern::placeholder {
+  color: rgba(107, 117, 86, 0.65);
+}
+
+.prose-medical {
+  overflow-wrap: anywhere;
+}
+
+.prose-medical h1,
+.prose-medical h2,
+.prose-medical h3 {
+  color: #3b422e;
+  font-weight: 700;
+  margin-top: 1.15rem;
+  margin-bottom: 0.45rem;
+}
+
+.prose-medical h1 { font-size: 1.15rem; }
+.prose-medical h2 { font-size: 1.05rem; }
+.prose-medical h3 { font-size: 0.95rem; }
+
+.prose-medical p {
+  margin-bottom: 0.75rem;
+  line-height: 1.65;
+  color: #4a523b;
+}
+
+.prose-medical ul,
+.prose-medical ol {
+  margin: 0.5rem 0 0.85rem 1.25rem;
+  list-style-position: outside;
+}
+
+.prose-medical ul { list-style-type: disc; }
+.prose-medical ol { list-style-type: decimal; }
+
+.prose-medical li {
+  margin-bottom: 0.35rem;
+  line-height: 1.6;
+  color: #4a523b;
+}
+
+.prose-medical strong {
+  color: #3b422e;
+  font-weight: 600;
 }
