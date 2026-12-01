@@ -32,7 +32,7 @@ export const sendVerificationEmail = async ({ email, name, verifyUrl }) => {
     subject: "Health AI — Verify Your Email Address",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 560px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px; background-color: #FBEAD6; color: #3a3a2a;">
-        <h2 style="color: #6B7556; margin-top: 0;">Verify Your Email</h2>
+        <h2 style="color: #6B7556; margin-top: 0;">Verify Your Health AI Account</h2>
         <p>Hi <strong>${name}</strong>,</p>
         <p>Welcome to <strong>Health AI</strong>! Please confirm your email address by clicking the button below. This link expires in <strong>24 hours</strong>:</p>
         <div style="margin: 24px 0; text-align: center;">
@@ -43,6 +43,7 @@ export const sendVerificationEmail = async ({ email, name, verifyUrl }) => {
         <p style="color: #5a5a3a; font-size: 13px;">Or paste this link into your browser:<br/>
           <a href="${verifyUrl}" style="color: #6B7556; word-break: break-all;">${verifyUrl}</a>
         </p>
+        <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">If you did not create a Health AI account, you can safely ignore this email.</p>
       </div>
     `,
   });
