@@ -37,60 +37,90 @@ export default function Upload() {
   };
 
   return (
-    <div className="min-h-screen pb-24 sm:pb-8" style={{backgroundColor: '#FBEAD6'}}>
+    <div className="app-canvas pb-24 sm:pb-10">
       <Navbar />
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
-        <h1 className="text-xl sm:text-2xl font-bold mb-2" style={{color: '#6B7556'}}>Upload Medical Report</h1>
-        <p className="text-xs sm:text-sm mb-6 sm:mb-8" style={{color: '#6B7556aa'}}>Upload a digital (text-based) PDF. Scanned image PDFs are not supported.</p>
+        <div className="mb-6">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#6B7556]">
+            Upload Medical Report
+          </h1>
+          <p className="text-sm text-[#6B7556]/85 mt-1">
+            Upload a digital (text-based) PDF. Scanned image PDFs are not supported.
+          </p>
+        </div>
 
-        {error && <div className="text-sm p-3 rounded-lg mb-6" style={{backgroundColor: '#E5BCA9', color: '#6B7556', border: '1px solid #6B7556'}}>{error}</div>}
+        <div className="card-surface rounded-3xl p-5 sm:p-8">
+          {error && (
+            <div className="text-sm p-3.5 rounded-xl mb-6 bg-[#FBEAD6] text-[#8b3a3a] border border-[#d4a0a0]">
+              {error}
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Report Title (optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. CBC & Lipid Profile Nov 2026"
-              className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none"
-              style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755555', color: '#6B7556'}}
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
+                Report Title (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. CBC & Lipid Profile Nov 2026"
+                className="input-modern"
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+              />
+            </div>
 
-          <div
-            className="border-2 border-dashed rounded-xl p-6 sm:p-10 text-center cursor-pointer transition-colors"
-            style={{borderColor: dragging ? '#6B7556' : '#6B755555', backgroundColor: dragging ? '#E5BCA9' : '#FBEAD6'}}
-            onClick={() => fileRef.current.click()}
-            onDragOver={e => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={e => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]); }}
-          >
-            <input ref={fileRef} type="file" accept=".pdf,application/pdf" className="hidden" onChange={e => handleFile(e.target.files[0])} />
-            {file ? (
-              <div>
-                <div className="text-4xl mb-2">📄</div>
-                <p className="font-medium break-all" style={{color: '#6B7556'}}>{file.name}</p>
-                <p className="text-sm mt-1" style={{color: '#6B7556aa'}}>{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                <button type="button" onClick={e => { e.stopPropagation(); setFile(null); }} className="mt-3 text-xs hover:underline" style={{color: '#6B7556'}}>Remove</button>
-              </div>
-            ) : (
-              <div>
-                <div className="text-4xl mb-2">☁️</div>
-                <p className="font-medium text-sm sm:text-base" style={{color: '#6B7556aa'}}>Drop your PDF here or click to browse</p>
-                <p className="text-xs sm:text-sm mt-1" style={{color: '#6B755566'}}>Max 10 MB</p>
-              </div>
-            )}
-          </div>
+            <div
+              className={`border-2 border-dashed rounded-2xl p-6 sm:p-10 text-center cursor-pointer transition-all ${
+                dragging
+                  ? 'border-[#6B7556] bg-[#FBEAD6]'
+                  : 'border-[#6B7556]/40 bg-[#FBEAD6]/75 hover:border-[#6B7556] hover:bg-[#FBEAD6]'
+              }`}
+              onClick={() => fileRef.current.click()}
+              onDragOver={e => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={e => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]); }}
+            >
+              <input ref={fileRef} type="file" accept=".pdf,application/pdf" className="hidden" onChange={e => handleFile(e.target.files[0])} />
+              {file ? (
+                <div className="space-y-2">
+                  <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center text-2xl bg-[#E5BCA9] border border-[#6B7556]/25">
+                    📄
+                  </div>
+                  <p className="font-semibold text-[#3b422e] break-all">{file.name}</p>
+                  <p className="text-xs text-[#6B7556]">{(file.size / 1024 / 1024).toFixed(2)} MB • PDF Document</p>
+                  <button
+                    type="button"
+                    onClick={e => { e.stopPropagation(); setFile(null); }}
+                    className="mt-2 inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-[#fdf0f0] text-[#8b3a3a] border border-[#d4a0a0] hover:opacity-85 transition-opacity"
+                  >
+                    Remove file
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-[#E5BCA9] text-[#6B7556]">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 16a4 4 0 0 1-.88-7.903A5 5 0 1 1 15.9 6L16 6a5 5 0 0 1 1 9.9M15 13l-3-3m0 0-3 3m3-3v12" />
+                    </svg>
+                  </div>
+                  <p className="font-medium text-sm sm:text-base text-[#4a523b]">
+                    Drop your PDF here or <span className="text-[#6B7556] font-semibold underline">browse</span>
+                  </p>
+                  <p className="text-xs text-[#6B7556]/75">Max 10 MB</p>
+                </div>
+              )}
+            </div>
 
-          <button
-            type="submit" disabled={loading || !file}
-            className="w-full py-3 rounded-lg font-medium disabled:opacity-50 transition-colors"
-            style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}
-          >
-            {loading ? 'Uploading & Analyzing...' : 'Upload & Generate Summary'}
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={loading || !file}
+              className="w-full py-3 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] disabled:opacity-50 transition-colors shadow-sm"
+            >
+              {loading ? 'Uploading & Analyzing...' : 'Upload & Generate Summary'}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

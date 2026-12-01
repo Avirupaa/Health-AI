@@ -3,20 +3,38 @@ import api from '../lib/api';
 import Navbar from '../components/Navbar';
 import ReactMarkdown from 'react-markdown';
 
+const SAMPLE_TERMS = ['Hemoglobin', 'Microcytic', 'Lipid Profile'];
+
 function Message({ msg }) {
   const isUser = msg.role === 'user';
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-4`}>
-      <div className="max-w-[90%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-3 text-sm break-words overflow-hidden" style={isUser
-        ? {backgroundColor: '#6B7556', color: '#FBEAD6'}
-        : {backgroundColor: '#E5BCA9', border: '1px solid #6B755533', color: '#6B7556'}}>
-        {isUser ? msg.content : <div className="prose prose-sm max-w-none overflow-x-auto"><ReactMarkdown>{msg.content}</ReactMarkdown></div>}
+      <div
+        className={`max-w-[90%] sm:max-w-[80%] rounded-2xl px-4 py-3 text-sm break-words overflow-hidden ${
+          isUser
+            ? 'bg-[#6B7556] text-[#FBEAD6] rounded-br-md shadow-sm'
+            : 'bg-[#FBEAD6] border border-[#6B7556]/25 text-[#4a523b] rounded-bl-md'
+        }`}
+      >
+        {isUser ? (
+          msg.content
+        ) : (
+          <div className="prose-medical text-sm max-w-none overflow-x-auto">
+            <ReactMarkdown>{msg.content}</ReactMarkdown>
+          </div>
+        )}
         {msg.sources?.length > 0 && (
-          <div className="mt-3 pt-3" style={{borderTop: '1px solid #6B755533'}}>
-            <p className="text-xs font-medium mb-1" style={{color: '#6B7556aa'}}>Sources</p>
+          <div className="mt-3 pt-2.5 border-t border-[#6B7556]/20 space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7556]/80">Sources</p>
             {msg.sources.map((s, i) => (
-              <div key={i} className="text-xs break-words" style={{color: '#6B7556aa'}}>
-                📄 {s.reportTitle} — {new Date(s.reportDate).toLocaleDateString()} <span style={{color: '#6B7556'}}>({(s.similarityScore * 100).toFixed(0)}%)</span>
+              <div key={i} className="text-xs text-[#6B7556]/85 break-words flex items-center gap-1.5">
+                <span>📄</span>
+                <span>{s.reportTitle}</span>
+                <span>•</span>
+                <span>{new Date(s.reportDate).toLocaleDateString()}</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-[#E5BCA9] text-[#4a523b] font-semibold text-[10px]">
+                  {(s.similarityScore * 100).toFixed(0)}%
+                </span>
               </div>
             ))}
           </div>
@@ -27,7 +45,9 @@ function Message({ msg }) {
 }
 
 export default function Chat() {
-  const [messages, setMessages] = useState([{ role: 'assistant', content: "Hello! I'm your medical report assistant. Ask me anything about your uploaded reports." }]);
+  const [messages, setMessages] = useState([
+    { role: 'assistant', content: "Hello! I'm your medical report assistant. Ask me anything about your uploaded reports." },
+  ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [term, setTerm] = useState('');
@@ -54,15 +74,17 @@ export default function Chat() {
     }
   };
 
-  const explainTerm = async (e) => {
-    e.preventDefault();
-    if (!term.trim()) return;
+  const explainTerm = async (e, customTerm) => {
+    if (e) e.preventDefault();
+    const query = (customTerm ?? term).trim();
+    if (!query) return;
+    if (customTerm) setTerm(customTerm);
     setExplaining(true);
     setExplanation('');
     try {
-      const { data } = await api.post('/ai/explain-term', { term: term.trim() });
+      const { data } = await api.post('/ai/explain-term', { term: query });
       setExplanation(data.explanation);
-    } catch (err) {
+    } catch {
       setExplanation('Failed to explain term.');
     } finally {
       setExplaining(false);
@@ -70,56 +92,94 @@ export default function Chat() {
   };
 
   return (
-    <div className="min-h-screen pb-24 sm:pb-8" style={{backgroundColor: '#FBEAD6'}}>
+    <div className="app-canvas pb-24 sm:pb-10">
       <Navbar />
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-8 grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <div className="lg:col-span-2 rounded-2xl flex flex-col h-[65dvh] min-h-[380px] lg:h-[calc(100dvh-140px)]" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
-          <div className="px-4 sm:px-5 py-3.5 sm:py-4" style={{borderBottom: '1px solid #6B755533'}}>
-            <h2 className="font-semibold" style={{color: '#6B7556'}}>AI Report Chat</h2>
-            <p className="text-xs mt-0.5" style={{color: '#6B7556aa'}}>Answers grounded in your uploaded reports</p>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+        <div className="lg:col-span-2 card-surface rounded-3xl flex flex-col h-[min(65dvh,560px)] min-h-[280px] lg:h-[calc(100dvh-140px)] overflow-hidden">
+          <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#6B7556]/20 flex flex-wrap items-center justify-between gap-2 bg-[#E5BCA9]">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FBEAD6] text-[#6B7556] flex items-center justify-center text-lg border border-[#6B7556]/20">
+                🩺
+              </div>
+              <div>
+                <h2 className="font-display font-bold text-[#3b422e] text-base">AI Report Chat</h2>
+                <p className="text-xs text-[#6B7556]/85">Answers grounded in your uploaded reports</p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#eaf4ea] text-[#3a5230] border border-[#6B7556]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6B7556]" />
+              Online
+            </span>
           </div>
-          <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
+
+          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 bg-[#E5BCA9]/45">
             {messages.map((m, i) => <Message key={i} msg={m} />)}
             {loading && (
               <div className="flex justify-start mb-4">
-                <div className="rounded-2xl px-4 py-3 text-sm" style={{backgroundColor: '#FBEAD6', border: '1px solid #6B755533', color: '#6B7556aa'}}>Thinking...</div>
+                <div className="rounded-2xl px-4 py-3 text-sm bg-[#FBEAD6] border border-[#6B7556]/25 text-[#6B7556] flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#6B7556] animate-bounce" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#6B7556] animate-bounce [animation-delay:0.15s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#6B7556] animate-bounce [animation-delay:0.3s]" />
+                </div>
               </div>
             )}
             <div ref={bottomRef} />
           </div>
-          <form onSubmit={sendMessage} className="px-3 sm:px-5 py-3 sm:py-4 flex gap-2 sm:gap-3" style={{borderTop: '1px solid #6B755533'}}>
+
+          <form onSubmit={sendMessage} className="px-3.5 sm:px-5 py-3.5 flex gap-2 sm:gap-3 border-t border-[#6B7556]/20 bg-[#E5BCA9]">
             <input
               type="text"
               placeholder="Ask about your reports..."
-              className="flex-1 min-w-0 rounded-lg px-3 py-2 text-sm focus:outline-none"
-              style={{backgroundColor: '#FBEAD6', border: '1px solid #6B755555', color: '#6B7556'}}
+              className="input-modern flex-1 min-w-0"
               value={input}
               onChange={e => setInput(e.target.value)}
             />
-            <button type="submit" disabled={loading || !input.trim()} className="shrink-0 px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              className="shrink-0 px-5 py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] disabled:opacity-50 transition-colors shadow-sm"
+            >
               Send
             </button>
           </form>
         </div>
 
-        <div className="rounded-2xl p-4 sm:p-5 h-fit" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
-          <h3 className="font-semibold mb-1" style={{color: '#6B7556'}}>Term Explainer</h3>
-          <p className="text-xs mb-4" style={{color: '#6B7556aa'}}>Get plain-English explanations of medical terms</p>
+        <div className="card-surface rounded-3xl p-5 h-fit">
+          <div className="flex items-center gap-2.5 mb-1">
+            <span className="text-lg">📖</span>
+            <h3 className="font-display font-bold text-[#3b422e]">Term Explainer</h3>
+          </div>
+          <p className="text-xs text-[#6B7556]/85 mb-4">Get plain-English explanations of medical terms</p>
           <form onSubmit={explainTerm} className="space-y-3">
             <input
               type="text"
               placeholder="e.g. Microcytic hypochromic"
-              className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none"
-              style={{backgroundColor: '#FBEAD6', border: '1px solid #6B755555', color: '#6B7556'}}
+              className="input-modern"
               value={term}
               onChange={e => setTerm(e.target.value)}
             />
-            <button type="submit" disabled={explaining || !term.trim()} className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors" style={{backgroundColor: '#6B7556', color: '#FBEAD6'}}>
-              {explaining ? 'Explaining...' : 'Explain'}
+            <div className="flex flex-wrap gap-1.5">
+              {SAMPLE_TERMS.map(sample => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => explainTerm(null, sample)}
+                  className="text-[11px] px-2.5 py-1 rounded-full bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/25 font-medium hover:bg-[#fff5ea] transition-colors"
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
+            <button
+              type="submit"
+              disabled={explaining || !term.trim()}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] disabled:opacity-50 transition-colors shadow-sm"
+            >
+              {explaining ? 'Explaining...' : 'Explain Term'}
             </button>
           </form>
           {explanation && (
-            <div className="mt-4 text-sm p-3 rounded-lg leading-relaxed break-words" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755533'}}>
+            <div className="mt-4 text-sm p-3.5 rounded-2xl leading-relaxed break-words bg-[#FBEAD6] text-[#4a523b] border border-[#6B7556]/25">
               {explanation}
             </div>
           )}

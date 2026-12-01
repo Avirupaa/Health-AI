@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api from '../lib/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
+import BrandMark from '../components/BrandMark';
 
-// Deduplicate token verification calls across React StrictMode double mounts
 const verificationRequests = new Map();
 
 function verifyEmailOnce(token) {
@@ -19,7 +19,7 @@ export default function VerifyEmail() {
   const navigate = useNavigate();
   const { completeAuth } = useAuth();
 
-  const [status, setStatus] = useState('verifying'); // verifying | success | error
+  const [status, setStatus] = useState('verifying');
   const [message, setMessage] = useState('');
 
   const [resendEmail, setResendEmail] = useState('');
@@ -60,34 +60,36 @@ export default function VerifyEmail() {
     }
   };
 
-  const inputStyle = { backgroundColor: '#FBEAD6', border: '1px solid #6B755655', color: '#6B7556' };
-
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: '#FBEAD6' }}>
-      <div className="rounded-2xl shadow-lg p-5 sm:p-8 w-full max-w-md text-center" style={{ backgroundColor: '#E5BCA9', border: '1px solid #6B755633' }}>
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-bold" style={{ color: '#6B7556' }}>Health AI</h1>
-          <p className="mt-1 text-sm" style={{ color: '#6B7556cc' }}>Medical Report Intelligence</p>
+    <div className="app-canvas flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div className="card-surface rounded-3xl p-5 sm:p-9 w-full max-w-md text-center my-auto">
+        <div className="flex flex-col items-center mb-6">
+          <BrandMark size={46} />
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#6B7556] mt-3">
+            Health AI
+          </h1>
+          <p className="mt-1 text-sm text-[#6B7556]/80">Medical Report Intelligence</p>
         </div>
 
         {status === 'verifying' && (
           <div className="py-6 space-y-3">
-            <div className="text-5xl">⏳</div>
-            <h2 className="text-xl font-semibold" style={{ color: '#6B7556' }}>Verifying Email...</h2>
-            <p className="text-sm" style={{ color: '#6B7556aa' }}>Please wait while we confirm your email address.</p>
+            <div className="w-10 h-10 rounded-full border-2 border-[#6B7556]/25 border-t-[#6B7556] animate-spin mx-auto" />
+            <h2 className="font-display text-xl font-bold text-[#4a523b]">Verifying Email...</h2>
+            <p className="text-sm text-[#6B7556]/85">Please wait while we confirm your email address.</p>
           </div>
         )}
 
         {status === 'success' && (
           <div className="space-y-4">
-            <div className="text-5xl">✅</div>
-            <h2 className="text-xl font-semibold" style={{ color: '#6B7556' }}>Email Verified</h2>
-            <p className="text-sm" style={{ color: '#6B7556' }}>{message}</p>
+            <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center text-3xl bg-[#eaf4ea] border border-[#6B7556]">
+              ✅
+            </div>
+            <h2 className="font-display text-xl font-bold text-[#4a523b]">Email Verified</h2>
+            <p className="text-sm text-[#4a523b]">{message}</p>
             <button
               type="button"
               onClick={() => navigate('/dashboard')}
-              className="w-full py-2.5 rounded-lg font-medium transition-colors"
-              style={{ backgroundColor: '#6B7556', color: '#FBEAD6' }}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] transition-colors shadow-sm"
             >
               Continue to Dashboard
             </button>
@@ -96,40 +98,40 @@ export default function VerifyEmail() {
 
         {status === 'error' && (
           <div className="space-y-4">
-            <div className="text-5xl">⚠️</div>
-            <h2 className="text-xl font-semibold" style={{ color: '#8b3a3a' }}>Verification Failed</h2>
-            <p className="text-sm" style={{ color: '#6B7556' }}>{message}</p>
+            <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center text-3xl bg-[#fdf0f0] border border-[#d4a0a0]">
+              ⚠️
+            </div>
+            <h2 className="font-display text-xl font-bold text-[#8b3a3a]">Verification Failed</h2>
+            <p className="text-sm text-[#4a523b]">{message}</p>
 
             <form onSubmit={handleResend} className="space-y-3 pt-2 text-left">
-              <label className="block text-xs font-medium" style={{ color: '#6B7556' }}>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b]">
                 Need a new verification link?
               </label>
               <input
                 type="email"
                 required
                 placeholder="Enter your registered email"
-                className="w-full rounded-lg px-3 py-2 text-sm focus:outline-none"
-                style={inputStyle}
+                className="input-modern"
                 value={resendEmail}
                 onChange={e => setResendEmail(e.target.value)}
               />
               <button
                 type="submit"
                 disabled={resending}
-                className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50"
-                style={{ backgroundColor: '#6B7556', color: '#FBEAD6' }}
+                className="w-full py-2.5 rounded-xl text-sm font-semibold text-[#FBEAD6] bg-[#6B7556] hover:bg-[#5a6347] disabled:opacity-50 transition-colors shadow-sm"
               >
                 {resending ? 'Sending...' : 'Resend Verification Email'}
               </button>
               {resendFeedback && (
-                <div className="text-xs p-2.5 rounded-lg" style={{ backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556' }}>
+                <div className="text-xs p-3 rounded-xl bg-[#FBEAD6] text-[#4a523b] border border-[#6B7556]">
                   {resendFeedback}
                 </div>
               )}
             </form>
 
             <p className="text-sm pt-2">
-              <Link to="/login" className="font-semibold hover:underline" style={{ color: '#6B7556' }}>
+              <Link to="/login" className="font-semibold text-[#3b422e] hover:underline">
                 ← Back to Sign In
               </Link>
             </p>
