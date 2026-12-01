@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api';
 import Navbar from '../components/Navbar';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 function StatusBadge({ status }) {
   const styles = {
@@ -17,9 +17,25 @@ export default function Dashboard() {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const [deletingId, setDeletingId] = useState(null);
+
   useEffect(() => {
     api.get('/reports').then(r => setReports(r.data.reports)).finally(() => setLoading(false));
   }, []);
+
+  const deleteReport = async (e, id) => {
+    e.preventDefault();
+    if (deletingId === id) return;
+    setDeletingId(id);
+    try {
+      await api.delete(`/reports/${id}`);
+      setReports(p => p.filter(r => r._id !== id));
+    } catch (err) {
+      alert(err.response?.data?.message || 'Delete failed');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="min-h-screen pb-24 sm:pb-8" style={{backgroundColor: '#FBEAD6'}}>
@@ -47,18 +63,36 @@ export default function Dashboard() {
           </div>
         ) : (
           <div className="grid gap-3 sm:gap-4">
-            {reports.map(r => (
-              <Link key={r._id} to={`/reports/${r._id}`} className="rounded-xl p-4 sm:p-5 flex items-center justify-between gap-3 transition-all hover:opacity-90" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
-                <div className="min-w-0">
-                  <h3 className="font-semibold break-words" style={{color: '#6B7556'}}>{r.title}</h3>
-                  <p className="text-xs sm:text-sm mt-1" style={{color: '#6B7556aa'}}>{new Date(r.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
-                </div>
-                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                  <StatusBadge status={r.aiSummary?.startsWith('AI summary is pending') ? 'pending' : 'completed'} />
-                  <span style={{color: '#6B7556'}} className="text-lg">→</span>
-                </div>
-              </Link>
-            ))}
+            {reports.map(r => {
+              const isCompleted = Boolean(r.aiSummary) && !r.aiSummary.startsWith('AI summary is pending') && !r.aiSummary.startsWith('Summary pending');
+              return (
+              <div key={r._id} className="rounded-xl flex items-center justify-between gap-2 sm:gap-3 transition-all hover:opacity-90" style={{backgroundColor: '#E5BCA9', border: '1px solid #6B755533'}}>
+                {isCompleted && (
+                  <button
+                    type="button"
+                    disabled={deletingId === r._id}
+                    onClick={(e) => deleteReport(e, r._id)}
+                    aria-label="Delete report"
+                    title="Delete report"
+                    className="shrink-0 ml-3 sm:ml-4 text-base px-2.5 py-1.5 rounded-lg leading-none hover:opacity-80 disabled:opacity-40"
+                    style={{backgroundColor: '#fdf0f0', color: '#8b3a3a', border: '1px solid #d4a0a0'}}
+                  >
+                    🗑️
+                  </button>
+                )}
+                <Link to={`/reports/${r._id}`} className="flex-1 min-w-0 p-4 sm:p-5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold break-words" style={{color: '#6B7556'}}>{r.title}</h3>
+                    <p className="text-xs sm:text-sm mt-1" style={{color: '#6B7556aa'}}>{new Date(r.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                  </div>
+                  <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                    <StatusBadge status={isCompleted ? 'completed' : 'pending'} />
+                    <span style={{color: '#6B7556'}} className="text-lg">→</span>
+                  </div>
+                </Link>
+              </div>
+              );
+            })}
           </div>
         )}
       </div>

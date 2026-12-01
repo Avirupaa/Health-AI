@@ -1,8 +1,11 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.model.js";
+import Report from "../models/Report.model.js";
+import ReportChunk from "../models/ReportChunk.model.js";
+import Appointment from "../models/Appointment.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import crypto from "crypto";
-import { sendPasswordResetEmail } from "../services/notifications/email.service.js";
+import { sendPasswordResetEmail, sendVerificationEmail } from "../services/notifications/email.service.js";
 import { validatePersonName } from "../utils/validation.js";
 
 const signToken = (id) => {
@@ -21,8 +24,19 @@ const serializeUser = (user) => ({
   age: user.age,
   dob: user.dob,
   gender: user.gender,
+  isEmailVerified: user.isEmailVerified !== false,
   createdAt: user.createdAt,
 });
+
+function createEmailVerificationToken(user) {
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  user.emailVerificationToken = crypto
+    .createHash("sha256")
+    .update(rawToken)
+    .digest("hex");
+  user.emailVerificationExpire = Date.now() + 24 * 60 * 60 * 1000;
+  return rawToken;
+}
 
 function parseAndValidateDob(rawDob) {
   if (!rawDob) return { valid: true, value: undefined };
@@ -80,7 +94,7 @@ export const register = async (req, res, next) => {
 
     const resolvedAge = dobCheck.value ? computeAge(dobCheck.value) : age;
 
-    const user = await User.create({
+    const user = new User({
       name: nameCheck.value,
       email: normalizedEmail,
       password,
@@ -89,14 +103,33 @@ export const register = async (req, res, next) => {
       age: resolvedAge,
       dob: dobCheck.value,
       gender,
+      isEmailVerified: false,
     });
 
-    const token = signToken(user._id);
+    const verificationToken = createEmailVerificationToken(user);
+    await user.save();
+
+    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verificationToken}`;
+    let emailSent = true;
+    try {
+      await sendVerificationEmail({
+        email: user.email,
+        name: user.name,
+        verifyUrl,
+      });
+    } catch (mailErr) {
+      emailSent = false;
+      console.error("Verification email failed:", mailErr.message);
+    }
 
     res.status(201).json({
       success: true,
-      token,
-      user: serializeUser(user),
+      requiresVerification: true,
+      emailSent,
+      email: user.email,
+      message: emailSent
+        ? "Account created! Please check your email to verify your account before signing in."
+        : "Account created, but we could not send the verification email right now. Please click Resend Verification Email.",
     });
   } catch (error) {
     next(error);
@@ -117,12 +150,92 @@ export const login = async (req, res, next) => {
       return next(new ApiError(401, "Invalid email or password"));
     }
 
+    if (user.isEmailVerified === false) {
+      return res.status(403).json({
+        success: false,
+        code: "EMAIL_NOT_VERIFIED",
+        email: user.email,
+        message: "Please verify your email address before signing in.",
+      });
+    }
+
     const token = signToken(user._id);
 
     res.status(200).json({
       success: true,
       token,
       user: serializeUser(user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/auth/verify-email/:token
+export const verifyEmail = async (req, res, next) => {
+  try {
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(req.params.token)
+      .digest("hex");
+
+    const user = await User.findOne({
+      emailVerificationToken: hashedToken,
+      emailVerificationExpire: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return next(new ApiError(400, "Invalid or expired verification link"));
+    }
+
+    user.isEmailVerified = true;
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpire = undefined;
+    await user.save({ validateBeforeSave: false });
+
+    const token = signToken(user._id);
+
+    res.status(200).json({
+      success: true,
+      message: "Email verified successfully! Your account is now active.",
+      token,
+      user: serializeUser(user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/auth/resend-verification
+export const resendVerificationEmail = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return next(new ApiError(400, "Please provide your email address"));
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    if (!user) {
+      return next(new ApiError(404, "No account found with that email address"));
+    }
+
+    if (user.isEmailVerified !== false) {
+      return next(new ApiError(400, "This email is already verified. You can sign in."));
+    }
+
+    const verificationToken = createEmailVerificationToken(user);
+    await user.save({ validateBeforeSave: false });
+
+    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verificationToken}`;
+    await sendVerificationEmail({
+      email: user.email,
+      name: user.name,
+      verifyUrl,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Verification email sent! Please check your inbox.",
     });
   } catch (error) {
     next(error);
@@ -181,6 +294,34 @@ export const updateProfile = async (req, res, next) => {
     res.status(200).json({
       success: true,
       user: serializeUser(user),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/auth/profile
+export const deleteMyAccount = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    const user = await User.findById(userId);
+    if (!user) {
+      return next(new ApiError(404, "User not found"));
+    }
+
+    await Promise.all([
+      ReportChunk.deleteMany({ patientId: userId }),
+      Report.deleteMany({ patientId: userId }),
+      Appointment.deleteMany({
+        $or: [{ patientId: userId }, { doctorId: userId }, { createdBy: userId }],
+      }),
+    ]);
+
+    await User.findByIdAndDelete(userId);
+
+    res.status(200).json({
+      success: true,
+      message: "Account deleted successfully",
     });
   } catch (error) {
     next(error);

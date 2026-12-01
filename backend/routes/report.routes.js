@@ -5,6 +5,7 @@ import {
   getMyReports,
   getReportById,
   getSignedPdfUrl,
+  deleteReport,
 } from "../controllers/report.controller.js";
 import { protect, authorizeRoles } from "../middleware/auth.middleware.js";
 import { uploadPdf } from "../middleware/upload.middleware.js";
@@ -18,5 +19,6 @@ router.post("/:id/summarize", authorizeRoles("patient", "doctor"), summarizeExis
 router.get("/", authorizeRoles("patient", "doctor"), getMyReports);
 router.get("/:id", getReportById);
 router.get("/:id/pdf-url", getSignedPdfUrl);
+router.delete("/:id", authorizeRoles("patient", "doctor"), deleteReport);
 
 export default router;

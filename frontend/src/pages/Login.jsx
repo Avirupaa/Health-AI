@@ -8,6 +8,9 @@ export default function Login() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
+  const [resendStatus, setResendStatus] = useState('');
+  const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [showForgot, setShowForgot] = useState(false);
@@ -19,14 +22,34 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setUnverifiedEmail('');
+    setResendStatus('');
     setLoading(true);
     try {
       await login(form.email, form.password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed');
+      const data = err.response?.data;
+      setError(data?.message || 'Login failed');
+      if (data?.code === 'EMAIL_NOT_VERIFIED') {
+        setUnverifiedEmail(data.email || form.email);
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!unverifiedEmail || resending) return;
+    setResending(true);
+    setResendStatus('');
+    try {
+      const { data } = await api.post('/auth/resend-verification', { email: unverifiedEmail });
+      setResendStatus(data.message || 'Verification email sent! Please check your inbox.');
+    } catch (err) {
+      setResendStatus(err.response?.data?.message || 'Failed to resend verification email.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -56,7 +79,25 @@ export default function Login() {
         {!showForgot ? (
           <>
             <h2 className="text-xl font-semibold mb-6" style={{color: '#6B7556'}}>Sign In</h2>
-            {error && <div className="text-sm p-3 rounded-lg mb-4" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>{error}</div>}
+            {error && (
+              <div className="text-sm p-3 rounded-lg mb-4 space-y-2" style={{backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B7556'}}>
+                <p>{error}</p>
+                {unverifiedEmail && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleResendVerification}
+                      disabled={resending}
+                      className="text-xs font-semibold underline disabled:opacity-50"
+                      style={{color: '#6B7556'}}
+                    >
+                      {resending ? 'Sending verification email...' : 'Resend verification email'}
+                    </button>
+                    {resendStatus && <p className="text-xs mt-1">{resendStatus}</p>}
+                  </div>
+                )}
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1" style={{color: '#6B7556'}}>Email</label>

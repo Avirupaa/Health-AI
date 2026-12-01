@@ -1,7 +1,7 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import api from '../lib/api';
 
-const AuthContext = createContext(null);
+export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -19,18 +19,23 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const completeAuth = useCallback((token, nextUser) => {
+    if (token) localStorage.setItem('token', token);
+    if (nextUser) setUser(nextUser);
+  }, []);
+
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
-    localStorage.setItem('token', data.token);
-    setUser(data.user);
+    completeAuth(data.token, data.user);
     return data.user;
   };
 
   const register = async (payload) => {
     const { data } = await api.post('/auth/register', payload);
-    localStorage.setItem('token', data.token);
-    setUser(data.user);
-    return data.user;
+    if (data.token && data.user) {
+      completeAuth(data.token, data.user);
+    }
+    return data;
   };
 
   const updateProfile = async (payload) => {
@@ -39,13 +44,21 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const deleteAccount = async () => {
+    const userId = user?._id || user?.id;
+    await api.delete('/auth/profile');
+    localStorage.removeItem('token');
+    if (userId) localStorage.removeItem(`medicines_${userId}`);
+    setUser(null);
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, updateProfile, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, completeAuth, updateProfile, deleteAccount, logout }}>
       {children}
     </AuthContext.Provider>
   );

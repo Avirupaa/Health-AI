@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../lib/api';
 import Navbar from '../components/Navbar';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { format24hTo12h, validateAppointmentReason, validatePersonName, validateTimeSlot } from '../utils/validation';
 
 const STATUS_COLOR = {

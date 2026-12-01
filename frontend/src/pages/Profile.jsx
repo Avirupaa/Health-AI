@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { validatePersonName } from '../utils/validation';
 
 function getTodayDateString() {
@@ -32,10 +32,12 @@ function formatDobDisplay(dob) {
 }
 
 export default function Profile() {
-  const { user, updateProfile, logout } = useAuth();
+  const { user, updateProfile, deleteAccount, logout } = useAuth();
   const navigate = useNavigate();
 
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState({
     name: user?.name || '',
     dob: toDateInputValue(user?.dob),
@@ -100,6 +102,19 @@ export default function Profile() {
   const handleLogout = () => {
     logout();
     navigate('/login');
+  };
+
+  const handleDeleteAccount = async () => {
+    setError('');
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      navigate('/login');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete account');
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
   };
 
   const initials = (user?.name || 'U')
@@ -310,6 +325,57 @@ export default function Profile() {
               </div>
             </form>
           )}
+
+          {/* Delete Account Section */}
+          <div className="mt-8 pt-6" style={{ borderTop: '1px solid #6B755633' }}>
+            {!confirmDelete ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold" style={{ color: '#8b3a3a' }}>Danger Zone</h2>
+                  <p className="text-xs mt-0.5" style={{ color: '#6B7556aa' }}>
+                    Permanently delete your account and all associated data.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setConfirmDelete(true); setError(''); setSuccess(''); }}
+                  className="w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-semibold transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: '#fdf0f0', color: '#8b3a3a', border: '1px solid #d4a0a0' }}
+                >
+                  Delete My Account
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-xl p-4" style={{ backgroundColor: '#fdf0f0', border: '1px solid #d4a0a0' }}>
+                <p className="text-sm font-semibold" style={{ color: '#8b3a3a' }}>
+                  Are you sure you want to delete your account?
+                </p>
+                <p className="text-xs mt-1" style={{ color: '#8b3a3acc' }}>
+                  This will permanently delete your profile, reports, medicines, and appointments. This action cannot be undone.
+                </p>
+                <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 mt-4">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
+                    style={{ backgroundColor: '#FBEAD6', color: '#6B7556', border: '1px solid #6B755655' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleDeleteAccount}
+                    className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
+                    style={{ backgroundColor: '#8b3a3a', color: '#FBEAD6' }}
+                  >
+                    {deleting ? 'Deleting...' : 'Yes, Delete My Account'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
