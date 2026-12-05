@@ -4,6 +4,7 @@ import { useAuth } from '../context/useAuth';
 import api from '../lib/api';
 import { validatePersonName } from '../utils/validation';
 import BrandMark from '../components/BrandMark';
+import PasswordInput from '../components/PasswordInput';
 
 function getTodayDateString() {
   const now = new Date();
@@ -188,12 +189,10 @@ export default function Register() {
                   <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
                     Password
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
                     minLength={6}
                     placeholder="At least 6 characters"
-                    className="input-modern"
                     value={form.password}
                     onChange={set('password')}
                   />
