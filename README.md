@@ -182,19 +182,31 @@ npm run lint    # Run oxlint
 
 ## Deployment Notes
 
-The Vite `/api` proxy only works in development. On a deployed frontend (Vercel, Netlify, etc.) with a separate backend (Render, Railway, etc.), set:
+### Frontend (Vercel) + Backend (Render/Railway) — Separate Domains
+
+The Vite `/api` proxy only works in development. In production the frontend and backend are on different domains, so direct `fetch` calls (like PDF streaming) must use the full backend URL.
+
+**1. Add `VITE_API_URL` to your Vercel frontend environment variables:**
 
 ```env
-VITE_API_URL=https://your-backend-url.com
+VITE_API_URL=https://your-backend-url.onrender.com
 ```
 
-And update `frontend/src/lib/api.js`:
-
+This is used by `ReportDetail.jsx` for the PDF `fetch` call:
 ```js
-const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL || ''}/api` });
+const base = import.meta.env.VITE_API_URL || '';
+fetch(`${base}/api/reports/${id}/pdf-url`, ...);
 ```
 
-The same applies to the `fetch` call in `ReportDetail.jsx` for PDF streaming — prefix with `import.meta.env.VITE_API_URL`.
+> `api.js` (Axios) continues to use `/api` as the baseURL — this works because Vercel rewrites/proxies `/api/*` to the backend. Only the raw `fetch` for PDF streaming needs the explicit URL.
+
+**2. Set `CLIENT_URL` on your backend to your Vercel frontend URL:**
+
+```env
+CLIENT_URL=https://your-frontend.vercel.app
+```
+
+> ⚠️ If `CLIENT_URL` is left as `http://localhost:5173` on the deployed backend, all verification and password reset emails will contain `localhost` links. Clicking them shows a 404 page instead of the app. Always update this to your live frontend URL before deploying.
 
 ---
 

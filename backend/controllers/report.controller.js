@@ -125,18 +125,20 @@ export const getSignedPdfUrl = async (req, res, next) => {
       throw new ApiError(403, "Access denied.");
 
     const isPending = !report.aiSummary || report.aiSummary.startsWith("Summary pending") || report.aiSummary.startsWith("AI summary is pending");
-    const content = isPending ? report.extractedText : report.aiSummary;
+    const content = (isPending ? report.extractedText : report.aiSummary) || "No report content available.";
     const date = new Date(report.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
     const doc = new PDFDocument({ margin: 50, size: "A4" });
-    const filename = `${report.title.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
+    const safeTitle = (report.title || "Medical_Report").replace(/[^a-zA-Z0-9]/g, "_");
+    const filename = `${safeTitle}.pdf`;
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
+    doc.on("error", next);
     doc.pipe(res);
 
     // Header
-    doc.fontSize(20).fillColor("#4a5240").text(report.title, { align: "left" });
+    doc.fontSize(20).fillColor("#4a5240").text(report.title || "Medical Report", { align: "left" });
     doc.fontSize(10).fillColor("#888").text(date, { align: "left" });
     doc.moveDown(1);
     doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#c8b89a").stroke();
