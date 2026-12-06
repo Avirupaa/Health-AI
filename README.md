@@ -1,20 +1,22 @@
 # Health AI — Medical Report Intelligence Platform
 
-A backend REST API that lets patients and doctors upload medical PDF reports, get AI-generated summaries, chat with their reports using a RAG pipeline, and download formatted PDF summaries — all powered by Google Gemini.
+A full-stack healthcare intelligence platform where patients and doctors can upload digital medical PDFs, read structured AI summaries, chat with reports via a RAG pipeline, track daily medicines, manage appointments, and view personal health profiles — powered by Google Gemini.
 
 ---
 
 ## Features
 
-- **JWT Authentication** — Role-based access for patients and doctors
-- **PDF Report Upload** — Extracts text from digital PDFs, rejects scanned/image-only files
-- **AI Summary Generation** — Gemini analyzes reports and returns structured Markdown summaries with key findings, flagged values, and plain-English explanations
-- **RAG Chatbot** — Patients can ask natural language questions grounded strictly in their own uploaded reports, with source citations
-- **Medical Term Explainer** — On-demand plain-English explanation of any medical term
-- **PDF Summary Export** — Streams a clean, formatted PDF of the AI summary (or raw extracted text if summary is pending) directly to the client
-- **Appointment Booking** — Patients book appointments with doctors; doctors confirm/cancel
-- **Email Reminders** — Automated hourly cron job sends email reminders for appointments within 24 hours
-- **Cloudinary Storage** — Raw PDFs stored on Cloudinary
+- **Authentication & Email Verification** — Role-based accounts (`patient`, `doctor`) with JWT auth, email normalization on login, 24-hour Nodemailer email verification after registration, resend verification flow, and forgot/reset password links (dev mode returns `resetUrl` in response)
+- **Profile Management** — View name, role, DOB, gender, age, email; inline edit form; logout with confirmation; full account deletion (removes all reports, RAG chunks, and appointments)
+- **PDF Report Upload & Management** — Drag-and-drop uploader (text-based PDFs only, scanned/image PDFs rejected, max 10 MB); raw PDF stored on Cloudinary; dashboard shows Total / Completed / Pending stats; completed reports can be deleted
+- **AI Summary & PDF Export** — Gemini generates structured Markdown summaries (Executive Summary, Key Findings, Medical Terms Explained, Questions to Ask Your Doctor); retryable if pending; "View Report PDF" streams a clean A4 PDF built server-side via PDFKit from the AI summary
+- **RAG AI Chatbot** — Patients ask natural-language questions grounded strictly in their own uploaded reports; answers include source citations (report title, date, similarity score); automatic Gemini model fallback on 429/503 errors
+- **Medical Term Explainer** — On-demand plain-English explanation of any medical term with optional report context
+- **Appointments** — Both patients and doctors can create, view, update status, and delete appointments; free-text doctor/patient name (no User lookup); flexible time-slot formats; sticky-note grid UI with color-coded status badges; recurring appointment scheduling (daily/weekly/monthly)
+- **Medicine Tracker** — Per-user localStorage medicine list with name, dosage, schedule time, notes; daily/weekly/monthly/one-time frequency; daily adherence progress bar; Taken / Skip / Undo tracking per day; Add / Edit / Delete
+- **Women's Health Widget** — Floating 🌸 widget on every page with Period Tracker (next period, ovulation, fertile window) and Pregnancy Tracker (weeks pregnant, trimester, due date)
+- **Anti-Garbage Validation** — Shared frontend + backend validation rejecting keyboard mash, gibberish consonant runs, and garbage words across names, medicine names, dosages, time slots, and appointment reasons
+- **Hourly Email Reminders** — `node-cron` sends HTML reminder emails for confirmed appointments within the next 24 hours; `reminderSent` flag prevents duplicates
 
 ---
 
@@ -22,57 +24,92 @@ A backend REST API that lets patients and doctors upload medical PDF reports, ge
 
 | Layer | Technology |
 |---|---|
-| Runtime | Node.js v22 (ESM) |
-| Framework | Express.js v5 |
-| Database | MongoDB + Mongoose |
-| AI | Google Gemini (`gemini-2.0-flash`, `gemini-embedding-001`) |
-| LangChain | `langchain`, `@langchain/core`, `@langchain/textsplitters`, `@langchain/google-genai`, `@langchain/community` |
-| PDF Parsing | LangChain PDFLoader (`@langchain/community`) |
-| PDF Generation | PDFKit |
-| File Storage | Cloudinary |
-| Auth | JWT (jsonwebtoken) + bcryptjs |
-| Email | Nodemailer |
-| Scheduler | node-cron |
+| Frontend | React 19, Vite 8, Tailwind CSS v4, React Router v7, Axios, `react-markdown` |
+| Backend Runtime | Node.js v22 (ESM), Express.js v5 |
+| Database | MongoDB + Mongoose v9 |
+| AI & RAG | Google Gemini (`@google/generative-ai`), LangChain (`langchain`, `@langchain/core`, `@langchain/textsplitters`, `@langchain/google-genai`, `@langchain/community`) |
+| PDF Handling | LangChain PDFLoader (`pdf-parse`) for extraction, PDFKit for generation |
+| File Storage | Cloudinary + Multer |
+| Auth & Security | JWT (`jsonwebtoken`), `bcryptjs`, Helmet, CORS |
+| Email & Cron | Nodemailer, `node-cron` |
 
 ---
 
 ## Project Structure
 
-```
-backend/
-├── config/
-│   ├── db.js                  # MongoDB connection
-│   └── cloudinary.js          # Cloudinary config
-├── controllers/
-│   ├── auth.controller.js
-│   ├── report.controller.js   # Upload, summarize, list, get, PDF export
-│   ├── ai.controller.js
-│   └── appointment.controller.js
-├── middleware/
-│   ├── auth.middleware.js      # JWT protect + role guard
-│   ├── error.middleware.js     # Global error handler
-│   └── upload.middleware.js    # Multer PDF upload
-├── models/
-│   ├── User.model.js
-│   ├── Report.model.js
-│   ├── ReportChunk.model.js    # Embedded vector chunks for RAG
-│   └── Appointment.model.js
-├── routes/
-│   ├── auth.routes.js
-│   ├── report.routes.js
-│   ├── ai.routes.js
-│   └── appointment.routes.js
-├── services/
-│   ├── ai/gemini.service.js    # Summary + term explanation
-│   ├── pdf/pdf.service.js      # Text extraction + Cloudinary upload
-│   ├── rag/rag.service.js      # Chunking, embedding, semantic search, RAG Q&A
-│   └── notifications/reminder.cron.js
-├── utils/
-│   └── ApiError.js
-├── .npmrc                      # legacy-peer-deps=true (required for LangChain)
-├── app.js
-├── server.js
-└── package.json
+```text
+Health-AI/
+├── backend/
+│   ├── config/
+│   │   ├── db.js                       # MongoDB connection
+│   │   └── cloudinary.js               # Cloudinary configuration
+│   ├── controllers/
+│   │   ├── auth.controller.js          # Register, login, email verification, password reset, profile CRUD & deletion
+│   │   ├── report.controller.js        # Upload, summarize, list, get, delete, PDF export
+│   │   ├── ai.controller.js            # RAG chat + medical term explainer
+│   │   └── appointment.controller.js   # Create, list, update status, delete, recurring scheduling
+│   ├── middleware/
+│   │   ├── auth.middleware.js          # JWT protect + authorizeRoles guard
+│   │   ├── error.middleware.js         # Global error handler
+│   │   └── upload.middleware.js        # Multer PDF upload (10 MB limit)
+│   ├── models/
+│   │   ├── User.model.js               # name, email, password, role, dob, gender, specialization, isVerified, reset tokens
+│   │   ├── Report.model.js
+│   │   ├── ReportChunk.model.js        # Embedded vector chunks for RAG
+│   │   └── Appointment.model.js        # doctorName: String (no ObjectId ref), repeatFrequency
+│   ├── routes/
+│   │   ├── auth.routes.js
+│   │   ├── report.routes.js
+│   │   ├── ai.routes.js
+│   │   └── appointment.routes.js
+│   ├── services/
+│   │   ├── ai/gemini.service.js        # Summary + term explanation with model fallback
+│   │   ├── pdf/pdf.service.js          # Text extraction + Cloudinary upload
+│   │   ├── rag/rag.service.js          # Chunking, embedding, cosine similarity, RAG Q&A
+│   │   └── notifications/
+│   │       ├── email.service.js        # Verification & password reset emails
+│   │       └── reminder.cron.js        # Hourly appointment reminder scheduler
+│   ├── utils/
+│   │   ├── ApiError.js
+│   │   └── validation.js               # Name, time slot, and reason validation
+│   ├── .npmrc                          # legacy-peer-deps=true (required for LangChain)
+│   ├── app.js
+│   ├── server.js
+│   └── package.json
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── BrandMark.jsx
+│   │   │   ├── Navbar.jsx              # Role-aware nav; patient gets Medicines + AI Chat, doctor does not
+│   │   │   ├── PasswordInput.jsx       # Show/hide password toggle
+│   │   │   ├── ProtectedRoute.jsx
+│   │   │   └── WomensHealthWidget.jsx  # Floating period + pregnancy tracker
+│   │   ├── context/
+│   │   │   ├── AuthContext.jsx         # AuthProvider + AuthContext (named export)
+│   │   │   └── useAuth.js              # useAuth hook (separate file for Vite HMR compatibility)
+│   │   ├── lib/
+│   │   │   └── api.js                  # Axios client with JWT interceptor
+│   │   ├── pages/
+│   │   │   ├── Login.jsx               # Login + forgot password flow
+│   │   │   ├── Register.jsx            # Registration with email verification flow
+│   │   │   ├── VerifyEmail.jsx         # Token verification + resend option
+│   │   │   ├── ResetPassword.jsx       # Set new password via token
+│   │   │   ├── Dashboard.jsx           # My Reports with stats + delete
+│   │   │   ├── Upload.jsx              # Drag-and-drop PDF uploader
+│   │   │   ├── ReportDetail.jsx        # AI summary view + View Report PDF button
+│   │   │   ├── Chat.jsx                # RAG chatbot + term explainer
+│   │   │   ├── Appointments.jsx        # Sticky-note grid + booking modal + recurring
+│   │   │   ├── Medicines.jsx           # Medicine tracker (localStorage, patient only)
+│   │   │   └── Profile.jsx             # Profile view/edit + logout + delete account
+│   │   ├── utils/
+│   │   │   └── validation.js           # Client-side name, medicine, dosage, time & reason validation
+│   │   ├── App.jsx
+│   │   ├── index.css                   # Tailwind + CSS variables (#FBEAD6 / #E5BCA9 / #6B7556 palette)
+│   │   └── main.jsx
+│   ├── index.html
+│   ├── vite.config.js                  # Proxies /api → http://localhost:5000 (dev only)
+│   └── package.json
+└── README.md
 ```
 
 ---
@@ -85,25 +122,22 @@ backend/
 - MongoDB (local or Atlas)
 - Google Gemini API key — [Get one here](https://aistudio.google.com/app/apikey)
 - Cloudinary account — [Sign up here](https://cloudinary.com)
-- SMTP credentials (Gmail, Mailtrap, etc.)
+- SMTP credentials (Gmail App Password, Mailtrap, etc.)
 
-### Installation
+### Backend Setup
 
 ```bash
-git clone <repo-url>
-cd health-ai/backend
+cd backend
 npm install
 ```
 
-> The `.npmrc` file in the backend directory sets `legacy-peer-deps=true` automatically to resolve LangChain peer dependency conflicts.
+> The `.npmrc` file sets `legacy-peer-deps=true` automatically to resolve LangChain peer dependency conflicts.
 
-### Environment Variables
-
-Create a `.env` file inside the `backend/` directory:
+Create a `.env` file inside `backend/`:
 
 ```env
 PORT=5000
-CLIENT_URL=http://localhost:3000
+CLIENT_URL=http://localhost:5173
 
 MONGO_URI=mongodb://localhost:27017/health-ai
 
@@ -122,17 +156,45 @@ SMTP_USER=<your_email>
 SMTP_PASS=<your_email_password_or_app_password>
 ```
 
-### Run
-
 ```bash
-# Development (with auto-reload)
-npm run dev
-
-# Production
-npm start
+npm run dev   # Development with auto-reload
+npm start     # Production
 ```
 
-Server starts at `http://localhost:5000`
+Backend runs at `http://localhost:5000`.
+
+### Frontend Setup
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Frontend runs at `http://localhost:5173` and proxies `/api/*` to `http://localhost:5000` in development.
+
+```bash
+npm run build   # Production bundle
+npm run lint    # Run oxlint
+```
+
+---
+
+## Deployment Notes
+
+The Vite `/api` proxy only works in development. On a deployed frontend (Vercel, Netlify, etc.) with a separate backend (Render, Railway, etc.), set:
+
+```env
+VITE_API_URL=https://your-backend-url.com
+```
+
+And update `frontend/src/lib/api.js`:
+
+```js
+const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL || ''}/api` });
+```
+
+The same applies to the `fetch` call in `ReportDetail.jsx` for PDF streaming — prefix with `import.meta.env.VITE_API_URL`.
 
 ---
 
@@ -144,21 +206,24 @@ Server starts at `http://localhost:5000`
 GET /api/health
 ```
 
-Response:
-```json
-{ "success": true, "message": "Healthcare AI Backend is running!" }
-```
-
 ---
 
 ### Auth
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| POST | `/api/auth/register` | — | Register a new user |
-| POST | `/api/auth/login` | — | Login and receive JWT |
+| POST | `/api/auth/register` | — | Register and send verification email |
+| POST | `/api/auth/login` | — | Login (requires verified email); returns JWT |
+| GET | `/api/auth/verify-email/:token` | — | Verify email address |
+| POST | `/api/auth/resend-verification` | — | Resend verification email |
+| POST | `/api/auth/forgot-password` | — | Send password reset email |
+| POST | `/api/auth/reset-password/:token` | — | Reset password using token |
 | GET | `/api/auth/me` | ✅ | Get logged-in user profile |
+| PATCH | `/api/auth/profile` | ✅ | Update name, DOB, gender, specialization |
+| DELETE | `/api/auth/profile` | ✅ | Delete account and all associated data |
 | GET | `/api/auth/doctors` | ✅ | List all doctors |
+
+> All protected routes require: `Authorization: Bearer <token>`
 
 **Register body:**
 ```json
@@ -167,38 +232,22 @@ Response:
   "email": "riya@example.com",
   "password": "password123",
   "role": "patient",
-  "age": 28,
+  "dob": "1998-05-14",
   "gender": "female"
 }
 ```
 
-For doctors, include `"specialization"`:
+For doctors, add `"specialization"`:
 ```json
 {
   "name": "Dr. Arjun Mehta",
   "email": "arjun@example.com",
   "password": "password123",
   "role": "doctor",
-  "specialization": "Hematology"
+  "specialization": "Hematology",
+  "gender": "male"
 }
 ```
-
-**Login / Register response:**
-```json
-{
-  "success": true,
-  "token": "<jwt_token>",
-  "user": {
-    "id": "...",
-    "name": "Riya Sharma",
-    "email": "riya@example.com",
-    "role": "patient",
-    "specialization": ""
-  }
-}
-```
-
-> All protected routes require: `Authorization: Bearer <token>`
 
 ---
 
@@ -207,101 +256,30 @@ For doctors, include `"specialization"`:
 | Method | Endpoint | Role | Description |
 |---|---|---|---|
 | POST | `/api/reports/upload` | patient, doctor | Upload PDF, generate AI summary + RAG index |
-| POST | `/api/reports/:id/summarize` | patient, doctor | Retry AI summary + RAG indexing for a report |
-| GET | `/api/reports` | patient, doctor | Get all reports for the logged-in user |
+| POST | `/api/reports/:id/summarize` | patient, doctor | Retry AI summary + RAG indexing |
+| GET | `/api/reports` | patient, doctor | List all reports for the logged-in user |
 | GET | `/api/reports/:id` | patient, doctor | Get single report with full AI summary |
-| GET | `/api/reports/:id/pdf-url` | patient, doctor | Stream a formatted PDF of the AI summary |
+| GET | `/api/reports/:id/pdf-url` | patient, doctor | Stream a formatted A4 PDF of the AI summary |
+| DELETE | `/api/reports/:id` | patient, doctor | Delete report and its RAG chunks |
 
-#### Upload — `multipart/form-data`
+**Upload** — `multipart/form-data` fields:
+- `reportPdf` — PDF file (required, text-based only)
+- `title` — Report title (optional, defaults to filename)
 
-Fields:
-- `reportPdf` — PDF file (required, must be text-based — scanned/image PDFs are rejected)
-- `title` — Report title (optional, defaults to the filename)
-
-**Upload response:**
-```json
-{
-  "success": true,
-  "summaryStatus": "completed",
-  "ragStatus": "completed",
-  "indexedChunks": 12,
-  "report": {
-    "_id": "...",
-    "patientId": "...",
-    "title": "CBC & Lipid Profile Nov 2026",
-    "fileUrl": "https://res.cloudinary.com/...",
-    "cloudinaryPublicId": "healthcare_reports/...",
-    "extractedText": "...",
-    "aiSummary": "### 1. Executive Summary\n...",
-    "reportDate": "2026-11-26T...",
-    "createdAt": "...",
-    "updatedAt": "..."
-  }
-}
-```
-
-> If Gemini is temporarily busy, `summaryStatus` and/or `ragStatus` will return `"pending"` with `indexedChunks: 0`. Use `POST /api/reports/:id/summarize` to retry.
-
-#### PDF Export — `GET /api/reports/:id/pdf-url`
-
-Streams a formatted A4 PDF directly to the client. The PDF contains:
-- Report title and date as a header
-- The AI summary (or raw extracted text if the summary is still pending), with markdown symbols stripped for clean rendering
-
-Set `Accept: application/pdf` or open directly in a browser to view inline. The `Content-Disposition` header is set to `inline`.
+> If Gemini is busy, `summaryStatus`/`ragStatus` return `"pending"`. Use `POST /api/reports/:id/summarize` to retry.
 
 ---
 
-### AI
+### AI (Patient Only)
 
-| Method | Endpoint | Role | Description |
-|---|---|---|---|
-| POST | `/api/ai/chat` | patient | Ask a question about your uploaded reports |
-| POST | `/api/ai/explain-term` | patient | Get a plain-English explanation of a medical term |
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/ai/chat` | Ask a question grounded in your uploaded reports |
+| POST | `/api/ai/explain-term` | Get a plain-English explanation of a medical term |
 
-#### Chat — `POST /api/ai/chat`
+**Chat body:** `{ "question": "What were my cholesterol levels?" }`
 
-Uses a RAG pipeline to answer questions grounded strictly in the patient's own uploaded reports. Includes automatic model fallback (`gemini-2.0-flash` → `gemini-1.5-flash` → `gemini-1.5-pro`) on 503/429 errors.
-
-**Body:**
-```json
-{ "question": "What were my cholesterol levels and are they normal?" }
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "answer": "Based on your CBC & Lipid Profile report (Nov 25, 2026), your LDL cholesterol was 142 mg/dL which is HIGH...",
-  "sources": [
-    {
-      "reportId": "...",
-      "reportTitle": "CBC & Lipid Profile Nov 2026",
-      "reportDate": "2026-11-26T...",
-      "similarityScore": 0.921
-    }
-  ]
-}
-```
-
-#### Explain Term — `POST /api/ai/explain-term`
-
-**Body:**
-```json
-{
-  "term": "Microcytic hypochromic",
-  "context": "blood picture suggestive of mild iron-deficiency anemia"
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "term": "Microcytic hypochromic",
-  "explanation": "This means your red blood cells are smaller than normal (microcytic) and paler than usual (hypochromic)..."
-}
-```
+**Explain term body:** `{ "term": "Microcytic hypochromic", "context": "..." }`
 
 ---
 
@@ -309,48 +287,66 @@ Uses a RAG pipeline to answer questions grounded strictly in the patient's own u
 
 | Method | Endpoint | Role | Description |
 |---|---|---|---|
-| POST | `/api/appointments` | patient | Book an appointment |
-| GET | `/api/appointments` | patient, doctor | Get appointments (filtered by role) |
-| PATCH | `/api/appointments/:id/status` | doctor | Update appointment status |
+| POST | `/api/appointments` | patient, doctor | Create an appointment |
+| GET | `/api/appointments` | patient, doctor | List appointments filtered by role |
+| PATCH | `/api/appointments/:id/status` | patient, doctor | Update status |
+| DELETE | `/api/appointments/:id` | patient, doctor | Delete an appointment |
 
-**Book appointment body:**
+**Patient booking body:**
 ```json
 {
-  "doctorId": "<doctor_user_id>",
+  "doctorName": "Dr. Arjun Mehta",
   "appointmentDate": "2026-12-10",
   "timeSlot": "10:30 AM",
-  "reason": "Follow-up for anemia treatment"
+  "reason": "Follow-up for anemia treatment",
+  "repeatFrequency": "none"
 }
 ```
 
-**Status flow:** `pending` → `confirmed` → `completed` / `cancelled`
+**Doctor booking body:**
+```json
+{
+  "patientName": "Riya Sharma",
+  "doctorName": "Dr. Arjun Mehta",
+  "appointmentDate": "2026-12-10",
+  "timeSlot": "10:30 AM",
+  "reason": "Post-op check-up",
+  "repeatFrequency": "weekly"
+}
+```
 
-Patients see only their own appointments. Doctors see all appointments assigned to them.
+`repeatFrequency` options: `none` | `daily` | `weekly` | `monthly` — automatically creates the next appointment when the current one is marked `completed`.
+
+**Status flow:** `pending` → `confirmed` → `completed` / `cancelled`
 
 ---
 
 ## How the RAG Pipeline Works
 
-1. **Ingest** — On PDF upload, extracted text is split into overlapping chunks (800 chars, 150 overlap) using `RecursiveCharacterTextSplitter`
-2. **Embed** — Each chunk is embedded using `gemini-embedding-001` via `GoogleGenerativeAIEmbeddings` and stored in MongoDB (`ReportChunk` collection)
-3. **Retrieve** — On a chat question, the question is embedded and cosine similarity is computed in-memory against all of the patient's stored chunks
-4. **Generate** — Top 5 most relevant chunks are injected into a Gemini prompt as grounded context, with strict instructions not to invent values
-5. **Cite** — The response includes source report titles, dates, and similarity scores
-6. **Fallback** — If the primary model (`gemini-2.0-flash`) is busy, the pipeline automatically retries with `gemini-1.5-flash` then `gemini-1.5-pro`
+1. **Ingest** — Extracted text split into overlapping chunks (800 chars, 150 overlap) via `RecursiveCharacterTextSplitter`
+2. **Embed** — Each chunk embedded with `gemini-embedding-001` and stored in MongoDB (`ReportChunk`)
+3. **Retrieve** — Question embedded; cosine similarity computed in-memory against all patient chunks
+4. **Generate** — Top 5 chunks injected into Gemini prompt with strict grounding instructions
+5. **Cite** — Response includes source report titles, dates, and similarity scores
+6. **Fallback** — Automatically retries across Gemini models on 429/503 errors
 
 ---
 
-## Email Reminders
+## Role Differences
 
-A `node-cron` job runs every hour (`0 * * * *`) and queries for confirmed appointments within the next 24 hours where `reminderSent: false`. For each match, it sends an HTML email to the patient via Nodemailer and marks `reminderSent: true` to prevent duplicate emails.
-
-> Missed execution warnings in the logs (`[NODE-CRON] [WARN] missed execution`) are harmless — they appear when the server was paused or sleeping during a scheduled run.
+| Feature | Patient | Doctor |
+|---|---|---|
+| Upload & View Reports | ✅ | ✅ |
+| AI Chat & Term Explainer | ✅ | ❌ |
+| Appointments | ✅ | ✅ |
+| Medicine Tracker | ✅ | ❌ |
+| Profile & Account Deletion | ✅ | ✅ |
 
 ---
 
 ## Error Handling
 
-All errors follow a consistent format:
+All errors return:
 
 ```json
 {
@@ -360,14 +356,12 @@ All errors follow a consistent format:
 }
 ```
 
-> `stack` is only included in development (`NODE_ENV=development`)
-
-Common error codes:
+> `stack` only included when `NODE_ENV=development`
 
 | Status | Meaning |
 |---|---|
 | 400 | Bad request / validation error |
-| 401 | Missing or invalid JWT token |
-| 403 | Authenticated but insufficient role |
+| 401 | Missing or invalid JWT |
+| 403 | Insufficient role or unverified email |
 | 404 | Resource not found |
 | 500 | Internal server error |

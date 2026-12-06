@@ -313,35 +313,23 @@ function parseSingleTimePart(rawPart, fallbackMeridiem = null) {
   const hour = Number(match[1]);
   const hasMinutes = match[2] !== undefined;
   const minute = hasMinutes ? Number(match[2]) : 0;
-  let meridiem = match[3] ? match[3].toUpperCase() : null;
+  const meridiem = match[3] ? match[3].toUpperCase() : fallbackMeridiem;
 
-  if (!meridiem && !hasMinutes) {
-    if (!fallbackMeridiem) return null;
-    meridiem = fallbackMeridiem;
-  }
-
+  if (!meridiem) return null;
   if (minute < 0 || minute > 59) return null;
+  if (hour < 1 || hour > 12) return null;
 
-  if (meridiem) {
-    if (hour < 1 || hour > 12) return null;
-    const minStr = String(minute).padStart(2, '0');
-    return { formatted: `${hour}:${minStr} ${meridiem}`, meridiem };
-  }
-
-  if (hour < 0 || hour > 23) return null;
-  const hourStr = String(hour).padStart(2, '0');
   const minStr = String(minute).padStart(2, '0');
-  return { formatted: `${hourStr}:${minStr}`, meridiem: null };
+  return { formatted: `${hour}:${minStr} ${meridiem}`, meridiem };
 }
 
-export function validateTimeSlot(value, { required = false } = {}) {
+const TIME_ERROR_MESSAGE = 'Enter a valid time with AM or PM (e.g. 8:00 AM or 10:00 AM - 10:30 AM).';
+
+export function validateTimeSlot(value, { required = true } = {}) {
   const trimmed = normalizeSpaces(value);
   if (!trimmed) {
     if (required) {
-      return {
-        valid: false,
-        message: 'Enter a valid time slot (e.g. 8:00 AM, 14:30, or 10:00 AM - 10:30 AM).',
-      };
+      return { valid: false, message: TIME_ERROR_MESSAGE };
     }
     return { valid: true, value: '' };
   }
@@ -350,17 +338,11 @@ export function validateTimeSlot(value, { required = false } = {}) {
   if (rangeMatch) {
     const endParsed = parseSingleTimePart(rangeMatch[2]);
     if (!endParsed) {
-      return {
-        valid: false,
-        message: 'Enter a valid time slot (e.g. 8:00 AM, 14:30, or 10:00 AM - 10:30 AM).',
-      };
+      return { valid: false, message: TIME_ERROR_MESSAGE };
     }
     const startParsed = parseSingleTimePart(rangeMatch[1], endParsed.meridiem);
     if (!startParsed) {
-      return {
-        valid: false,
-        message: 'Enter a valid time slot (e.g. 8:00 AM, 14:30, or 10:00 AM - 10:30 AM).',
-      };
+      return { valid: false, message: TIME_ERROR_MESSAGE };
     }
     return { valid: true, value: `${startParsed.formatted} - ${endParsed.formatted}` };
   }
@@ -370,17 +352,11 @@ export function validateTimeSlot(value, { required = false } = {}) {
     const formattedParts = [];
     for (const part of listParts) {
       if (!part) {
-        return {
-          valid: false,
-          message: 'Enter a valid time (e.g. 8:00 AM, 14:30, or 8:00 AM, 8:00 PM).',
-        };
+        return { valid: false, message: TIME_ERROR_MESSAGE };
       }
       const parsed = parseSingleTimePart(part);
       if (!parsed) {
-        return {
-          valid: false,
-          message: 'Enter a valid time (e.g. 8:00 AM, 14:30, or 8:00 AM, 8:00 PM).',
-        };
+        return { valid: false, message: TIME_ERROR_MESSAGE };
       }
       formattedParts.push(parsed.formatted);
     }
@@ -389,10 +365,7 @@ export function validateTimeSlot(value, { required = false } = {}) {
 
   const single = parseSingleTimePart(trimmed);
   if (!single) {
-    return {
-      valid: false,
-      message: 'Enter a valid time (e.g. 8:00 AM, 14:30, or 10:00 AM - 10:30 AM).',
-    };
+    return { valid: false, message: TIME_ERROR_MESSAGE };
   }
 
   return { valid: true, value: single.formatted };
