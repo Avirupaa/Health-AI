@@ -9,6 +9,8 @@ export default function ReportDetail() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
+  const [openingPdf, setOpeningPdf] = useState(false);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -17,6 +19,12 @@ export default function ReportDetail() {
       .catch(() => setError('Report not found'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    return () => {
+      if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    };
+  }, [pdfPreviewUrl]);
 
   const retrySummary = async () => {
     setRetrying(true);
@@ -27,6 +35,72 @@ export default function ReportDetail() {
       setError(err.response?.data?.message || 'Retry failed');
     } finally {
       setRetrying(false);
+    }
+  };
+
+  const handleViewPdf = async () => {
+    if (openingPdf) return;
+    setOpeningPdf(true);
+
+    // Open tab synchronously within user click gesture so deployment latency doesn't trigger popup blockers
+    const popup = window.open('', '_blank');
+    if (popup) {
+      try {
+        popup.document.title = 'Loading PDF Report...';
+        popup.document.body.innerHTML =
+          '<p style="font-family:sans-serif;padding:24px;color:#4a523b;">Loading your PDF report...</p>';
+      } catch {
+        // Ignore cross-origin/document access restrictions
+      }
+    }
+
+    try {
+      const response = await api.get(`/reports/${id}/pdf-url`, { responseType: 'blob' });
+      const contentType = response.headers?.['content-type'] || response.data?.type || '';
+      if (!contentType.includes('pdf')) {
+        if (popup && !popup.closed) popup.close();
+        let message = 'Server did not return a valid PDF.';
+        try {
+          const text = await response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) message = parsed.message;
+        } catch {
+          // Keep default message if response isn't JSON
+        }
+        alert(message);
+        return;
+      }
+
+      const pdfBlob = new Blob([response.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(pdfBlob);
+
+      if (popup && !popup.closed) {
+        popup.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        // Fallback if popup was blocked: show inline PDF viewer / download modal
+        setPdfPreviewUrl(prev => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
+      }
+    } catch (err) {
+      if (popup && !popup.closed) popup.close();
+      let message = 'Could not open report. Please try again.';
+      try {
+        if (err.response?.data instanceof Blob) {
+          const text = await err.response.data.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) message = parsed.message;
+        } else if (err.response?.data?.message) {
+          message = err.response.data.message;
+        }
+      } catch {
+        // Keep default message
+      }
+      alert(message);
+    } finally {
+      setOpeningPdf(false);
     }
   };
 
@@ -60,6 +134,8 @@ export default function ReportDetail() {
     );
   }
 
+  const downloadFilename = `${(report.title || 'Medical_Report').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+
   return (
     <div className="app-canvas pb-24 sm:pb-10">
       <Navbar />
@@ -89,26 +165,12 @@ export default function ReportDetail() {
               </div>
             </div>
             <button
-              onClick={async () => {
-                try {
-                  const token = localStorage.getItem('token');
-                  const base = import.meta.env.VITE_API_URL || '';
-                  const res = await fetch(`${base}/api/reports/${id}/pdf-url`, { headers: { Authorization: `Bearer ${token}` } });
-                  if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    alert(err.message || `Failed to load PDF (${res.status})`);
-                    return;
-                  }
-                  const blob = await res.blob();
-                  const url = URL.createObjectURL(blob);
-                  window.open(url, '_blank');
-                } catch {
-                  alert('Could not open report. Please try again.');
-                }
-              }}
-              className="w-full sm:w-auto shrink-0 text-sm px-4 py-2.5 rounded-xl font-semibold bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/35 hover:bg-[#fff5ea] transition-colors"
+              type="button"
+              onClick={handleViewPdf}
+              disabled={openingPdf}
+              className="w-full sm:w-auto shrink-0 text-sm px-4 py-2.5 rounded-xl font-semibold bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/35 hover:bg-[#fff5ea] disabled:opacity-50 transition-colors"
             >
-              View Report PDF ↗
+              {openingPdf ? 'Opening PDF...' : 'View Report PDF ↗'}
             </button>
           </div>
         </div>
@@ -140,6 +202,43 @@ export default function ReportDetail() {
           )}
         </div>
       </div>
+
+      {pdfPreviewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 backdrop-blur-sm bg-black/50"
+          onClick={e => { if (e.target === e.currentTarget) setPdfPreviewUrl(''); }}
+        >
+          <div className="card-surface rounded-3xl w-full max-w-4xl h-[85dvh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#6B7556]/20 bg-[#E5BCA9]">
+              <h2 className="font-display font-bold text-sm sm:text-base text-[#3b422e] truncate">
+                {report.title}
+              </h2>
+              <div className="flex items-center gap-2">
+                <a
+                  href={pdfPreviewUrl}
+                  download={downloadFilename}
+                  className="text-xs sm:text-sm px-3.5 py-1.5 rounded-xl font-semibold bg-[#6B7556] text-[#FBEAD6] hover:bg-[#5a6347] transition-colors"
+                >
+                  Download PDF
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPdfPreviewUrl('')}
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-[#4a523b] hover:bg-[#FBEAD6] text-lg leading-none transition-colors"
+                  aria-label="Close PDF preview"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={pdfPreviewUrl}
+              title={report.title}
+              className="w-full flex-1 bg-white"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
