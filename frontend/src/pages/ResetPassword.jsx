@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import BrandMark from '../components/BrandMark';
+import PasswordInput from '../components/PasswordInput';
 
 export default function ResetPassword() {
   const { token } = useParams();
@@ -61,11 +62,9 @@ export default function ResetPassword() {
                 <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
                   New Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   placeholder="At least 6 characters"
-                  className="input-modern"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                 />
@@ -74,11 +73,9 @@ export default function ResetPassword() {
                 <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
                   Confirm Password
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   placeholder="Re-enter password"
-                  className="input-modern"
                   value={confirm}
                   onChange={e => setConfirm(e.target.value)}
                 />

@@ -11,6 +11,19 @@ const STATUS_STYLE = {
   cancelled: 'bg-[#fdf0f0] text-[#8b3a3a] border-[#d4a0a0]',
 };
 
+const REPEAT_OPTIONS = [
+  { value: 'none', label: 'One-time' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
+const REPEAT_LABEL = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+};
+
 const QUICK_SLOTS = ['9:00 AM', '10:30 AM', '2:00 PM', '4:30 PM', '10:00 AM - 10:30 AM'];
 
 function getTodayDateString() {
@@ -26,7 +39,13 @@ export default function Appointments() {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({ doctorName: '', appointmentDate: '', timeSlot: '', reason: '' });
+  const [form, setForm] = useState({
+    doctorName: '',
+    appointmentDate: '',
+    timeSlot: '',
+    reason: '',
+    repeatFrequency: 'none',
+  });
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -82,18 +101,20 @@ export default function Appointments() {
             appointmentDate: form.appointmentDate,
             timeSlot: timeCheck.value,
             reason: reasonCheck.value,
+            repeatFrequency: form.repeatFrequency,
           }
         : {
             doctorName: nameCheck.value,
             appointmentDate: form.appointmentDate,
             timeSlot: timeCheck.value,
             reason: reasonCheck.value,
+            repeatFrequency: form.repeatFrequency,
           };
 
       await api.post('/appointments', payload);
       await fetchAppointments();
       setShowModal(false);
-      setForm({ doctorName: '', appointmentDate: '', timeSlot: '', reason: '' });
+      setForm({ doctorName: '', appointmentDate: '', timeSlot: '', reason: '', repeatFrequency: 'none' });
     } catch (err) {
       setError(err.response?.data?.message || 'Booking failed');
     } finally {
@@ -104,7 +125,15 @@ export default function Appointments() {
   const updateStatus = async (id, status) => {
     try {
       const { data } = await api.patch(`/appointments/${id}/status`, { status });
-      setAppointments(p => p.map(a => a._id === id ? { ...a, ...data.appointment, patientId: a.patientId } : a));
+      setAppointments(p => {
+        const updated = p.map(a => a._id === id ? { ...a, ...data.appointment, patientId: a.patientId } : a);
+        if (data.nextAppointment) {
+          return [...updated, data.nextAppointment].sort(
+            (a, b) => new Date(a.appointmentDate) - new Date(b.appointmentDate)
+          );
+        }
+        return updated;
+      });
     } catch (err) { alert(err.response?.data?.message || 'Update failed'); }
   };
 
@@ -164,13 +193,16 @@ export default function Appointments() {
               const personTitle = user?.role === 'doctor'
                 ? (a.patientName || a.patientId?.name || a.doctorName)
                 : (a.doctorName?.startsWith('Dr') ? a.doctorName : `Dr. ${a.doctorName}`);
+              const repeatLabel = a.repeatFrequency && a.repeatFrequency !== 'none'
+                ? REPEAT_LABEL[a.repeatFrequency]
+                : null;
 
               return (
                 <div
                   key={a._id}
                   className="card-surface rounded-2xl p-5 flex flex-col gap-3.5 transition-all hover:shadow-md"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-8 h-8 rounded-xl bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/20 flex items-center justify-center text-sm shrink-0">
                         {user?.role === 'doctor' ? '👤' : '🩺'}
@@ -179,9 +211,16 @@ export default function Appointments() {
                         {user?.role === 'doctor' ? 'Patient' : 'Consultation'}
                       </span>
                     </div>
-                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border capitalize ${badgeCls}`}>
-                      {a.status}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {repeatLabel && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/30">
+                          🔁 {repeatLabel}
+                        </span>
+                      )}
+                      <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border capitalize ${badgeCls}`}>
+                        {a.status}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="break-words">
@@ -328,6 +367,33 @@ export default function Appointments() {
                     {slot}
                   </button>
                 ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
+                  Repeat Schedule
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#FBEAD6]/75 border border-[#6B7556]/25">
+                  {REPEAT_OPTIONS.map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setForm(p => ({ ...p, repeatFrequency: opt.value }))}
+                      className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all ${
+                        form.repeatFrequency === opt.value
+                          ? 'bg-[#6B7556] text-[#FBEAD6] shadow-sm'
+                          : 'text-[#4a523b] hover:bg-[#FBEAD6]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {form.repeatFrequency !== 'none' && (
+                  <p className="text-[11px] text-[#6B7556] mt-1.5">
+                    Automatically schedules the next {form.repeatFrequency} appointment when marked Completed.
+                  </p>
+                )}
               </div>
 
               <div>

@@ -27,15 +27,42 @@ function isAppointmentOwner(appointment, user) {
   return false;
 }
 
+const ALLOWED_FREQUENCIES = new Set(["none", "daily", "weekly", "monthly"]);
+
+function getNextRecurringDate(dateValue, frequency) {
+  const base = new Date(dateValue);
+  const year = base.getUTCFullYear();
+  const month = base.getUTCMonth();
+  const day = base.getUTCDate();
+
+  if (frequency === "daily") {
+    return new Date(Date.UTC(year, month, day + 1));
+  }
+  if (frequency === "weekly") {
+    return new Date(Date.UTC(year, month, day + 7));
+  }
+  if (frequency === "monthly") {
+    const targetMonth = month + 1;
+    const daysInTargetMonth = new Date(Date.UTC(year, targetMonth + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, targetMonth, Math.min(day, daysInTargetMonth)));
+  }
+  return null;
+}
+
 // POST /api/appointments
 export const createAppointment = async (req, res, next) => {
   try {
-    const { doctorName, patientName, appointmentDate, timeSlot, reason } = req.body;
+    const { doctorName, patientName, appointmentDate, timeSlot, reason, repeatFrequency } = req.body;
     const isDoctor = req.user.role === "doctor";
     const enteredName = isDoctor ? (patientName || doctorName) : doctorName;
 
     if (!enteredName || !appointmentDate || !timeSlot || !reason) {
       return next(new ApiError(400, "All appointment fields are required"));
+    }
+
+    const frequency = repeatFrequency ? String(repeatFrequency).toLowerCase() : "none";
+    if (!ALLOWED_FREQUENCIES.has(frequency)) {
+      return next(new ApiError(400, "Invalid repeat frequency"));
     }
 
     const nameLabel = isDoctor ? "Patient name" : "Doctor name";
@@ -69,6 +96,7 @@ export const createAppointment = async (req, res, next) => {
         appointmentDate,
         timeSlot: timeCheck.value,
         reason: reasonCheck.value,
+        repeatFrequency: frequency,
       };
     } else {
       const docCore = stripDoctorTitle(nameCheck.value);
@@ -88,6 +116,7 @@ export const createAppointment = async (req, res, next) => {
         appointmentDate,
         timeSlot: timeCheck.value,
         reason: reasonCheck.value,
+        repeatFrequency: frequency,
       };
     }
 
@@ -147,10 +176,34 @@ export const updateAppointmentStatus = async (req, res, next) => {
       return next(new ApiError(403, "Not authorized to update this appointment"));
     }
 
+    const wasCompleted = appointment.status === "completed";
     appointment.status = status;
     await appointment.save();
 
-    res.status(200).json({ success: true, appointment });
+    let nextAppointment = null;
+    if (
+      !wasCompleted &&
+      status === "completed" &&
+      appointment.repeatFrequency &&
+      appointment.repeatFrequency !== "none"
+    ) {
+      const nextDate = getNextRecurringDate(appointment.appointmentDate, appointment.repeatFrequency);
+      if (nextDate) {
+        nextAppointment = await Appointment.create({
+          patientId: appointment.patientId,
+          patientName: appointment.patientName,
+          doctorId: appointment.doctorId,
+          doctorName: appointment.doctorName,
+          createdBy: appointment.createdBy || req.user._id,
+          appointmentDate: nextDate,
+          timeSlot: appointment.timeSlot,
+          reason: appointment.reason,
+          repeatFrequency: appointment.repeatFrequency,
+        });
+      }
+    }
+
+    res.status(200).json({ success: true, appointment, nextAppointment });
   } catch (error) {
     next(error);
   }

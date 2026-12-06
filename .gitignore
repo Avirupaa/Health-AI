@@ -6,6 +6,7 @@ node_modules/
 backend/.env
 
 
+
 # Logs & OS files
 *.log
 npm-debug.log*
