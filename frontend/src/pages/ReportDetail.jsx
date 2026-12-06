@@ -91,18 +91,14 @@ export default function ReportDetail() {
             <button
               onClick={async () => {
                 try {
-                  const token = localStorage.getItem('token');
-                  const res = await fetch(`/api/reports/${id}/pdf-url`, { headers: { Authorization: `Bearer ${token}` } });
-                  if (!res.ok) {
-                    const err = await res.json().catch(() => ({}));
-                    alert(err.message || `Failed to load PDF (${res.status})`);
-                    return;
-                  }
-                  const blob = await res.blob();
+                  const res = await api.get(`/reports/${id}/pdf-url`, {
+                    responseType: 'blob',
+                  });
+                  const blob = new Blob([res.data], { type: 'application/pdf' });
                   const url = URL.createObjectURL(blob);
                   window.open(url, '_blank');
-                } catch {
-                  alert('Could not open report. Please try again.');
+                } catch (err) {
+                  alert(err.response?.data?.message || 'Could not open report. Please try again.');
                 }
               }}
               className="w-full sm:w-auto shrink-0 text-sm px-4 py-2.5 rounded-xl font-semibold bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/35 hover:bg-[#fff5ea] transition-colors"
