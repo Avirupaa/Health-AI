@@ -30,18 +30,108 @@ function saveMeds(userId, meds) {
   localStorage.setItem(getKey(userId), JSON.stringify(meds));
 }
 
+const WEEKDAYS = [
+  { value: 0, short: 'Sun' },
+  { value: 1, short: 'Mon' },
+  { value: 2, short: 'Tue' },
+  { value: 3, short: 'Wed' },
+  { value: 4, short: 'Thu' },
+  { value: 5, short: 'Fri' },
+  { value: 6, short: 'Sat' },
+];
+
+const FREQUENCY_OPTIONS = [
+  { value: 'once', label: 'One-time' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
+const FILTER_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'due', label: 'Due Today' },
+  { value: 'once', label: 'One-time' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
+
 const QUICK_TIMES = ['8:00 AM', '1:00 PM', '8:00 PM', '10:00 PM'];
-const TODAY_LABEL = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-const EMPTY_FORM = { name: '', dosage: '', time: '', notes: '' };
+const TODAY_DATE = new Date();
+const TODAY_LABEL = TODAY_DATE.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+const DEFAULT_WEEKDAY = TODAY_DATE.getDay();
+const DEFAULT_MONTHDAY = TODAY_DATE.getDate();
+
+function createEmptyForm() {
+  return {
+    name: '',
+    dosage: '',
+    time: '',
+    notes: '',
+    frequency: 'daily',
+    onceDate: getTodayKey(),
+    daysOfWeek: [DEFAULT_WEEKDAY],
+    dayOfMonth: DEFAULT_MONTHDAY,
+  };
+}
+
+function isMedicineDueToday(med, dateObj = new Date()) {
+  const freq = med.frequency || 'daily';
+  if (freq === 'once') {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    const targetKey = med.onceDate || `${y}-${m}-${d}`;
+    return targetKey === `${y}-${m}-${d}`;
+  }
+  if (freq === 'daily') return true;
+  if (freq === 'weekly') {
+    const days = Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0
+      ? med.daysOfWeek
+      : [DEFAULT_WEEKDAY];
+    return days.includes(dateObj.getDay());
+  }
+  if (freq === 'monthly') {
+    const target = Number(med.dayOfMonth) || DEFAULT_MONTHDAY;
+    const daysInMonth = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 0).getDate();
+    return dateObj.getDate() === Math.min(target, daysInMonth);
+  }
+  return true;
+}
+
+function formatFrequencyLabel(med) {
+  const freq = med.frequency || 'daily';
+  if (freq === 'once') {
+    if (med.onceDate && /^\d{4}-\d{2}-\d{2}$/.test(med.onceDate)) {
+      const [y, m, d] = med.onceDate.split('-').map(Number);
+      const formatted = new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return `One-time · ${formatted}`;
+    }
+    return 'One-time';
+  }
+  if (freq === 'daily') return 'Daily';
+  if (freq === 'weekly') {
+    const days = Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0
+      ? [...med.daysOfWeek].sort((a, b) => a - b).map(d => WEEKDAYS[d]?.short).filter(Boolean)
+      : [WEEKDAYS[DEFAULT_WEEKDAY]?.short];
+    return `Weekly · ${days.join(', ')}`;
+  }
+  if (freq === 'monthly') {
+    const day = Number(med.dayOfMonth) || DEFAULT_MONTHDAY;
+    return `Monthly · Day ${day}`;
+  }
+  return 'Daily';
+}
 
 export default function Medicines() {
   const { user } = useAuth();
   const userId = user?._id || user?.id;
   const today = getTodayKey();
   const [meds, setMeds] = useState([]);
+  const [filter, setFilter] = useState('all');
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(createEmptyForm);
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -55,7 +145,7 @@ export default function Medicines() {
 
   const openAddModal = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm(createEmptyForm());
     setFormError('');
     setShowModal(true);
   };
@@ -67,6 +157,12 @@ export default function Medicines() {
       dosage: med.dosage || '',
       time: med.time || '',
       notes: med.notes || '',
+      frequency: med.frequency || 'daily',
+      onceDate: med.onceDate || getTodayKey(),
+      daysOfWeek: Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0
+        ? med.daysOfWeek
+        : [DEFAULT_WEEKDAY],
+      dayOfMonth: Number(med.dayOfMonth) || DEFAULT_MONTHDAY,
     });
     setFormError('');
     setShowModal(true);
@@ -75,8 +171,19 @@ export default function Medicines() {
   const closeModal = () => {
     setShowModal(false);
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm(createEmptyForm());
     setFormError('');
+  };
+
+  const toggleWeekday = (dayVal) => {
+    setForm(p => {
+      const exists = p.daysOfWeek.includes(dayVal);
+      if (exists && p.daysOfWeek.length === 1) return p; // keep at least one day
+      const next = exists
+        ? p.daysOfWeek.filter(d => d !== dayVal)
+        : [...p.daysOfWeek, dayVal];
+      return { ...p, daysOfWeek: next };
+    });
   };
 
   const saveMed = (e) => {
@@ -93,7 +200,7 @@ export default function Medicines() {
       return;
     }
 
-    const timeCheck = validateTimeSlot(form.time, { required: false });
+    const timeCheck = validateTimeSlot(form.time, { required: true });
     if (!timeCheck.valid) {
       setFormError(timeCheck.message);
       return;
@@ -105,7 +212,30 @@ export default function Medicines() {
       return;
     }
 
+    if (form.frequency === 'once' && !form.onceDate) {
+      setFormError('Please select a date for this one-time medicine.');
+      return;
+    }
+
+    if (form.frequency === 'weekly' && (!form.daysOfWeek || form.daysOfWeek.length === 0)) {
+      setFormError('Select at least one day of the week.');
+      return;
+    }
+
+    const parsedDayOfMonth = Number(form.dayOfMonth);
+    if (form.frequency === 'monthly' && (!Number.isInteger(parsedDayOfMonth) || parsedDayOfMonth < 1 || parsedDayOfMonth > 31)) {
+      setFormError('Select a valid day of the month (1–31).');
+      return;
+    }
+
     setFormError('');
+
+    const scheduleFields = {
+      frequency: form.frequency,
+      onceDate: form.frequency === 'once' ? form.onceDate : null,
+      daysOfWeek: form.frequency === 'weekly' ? [...form.daysOfWeek].sort((a, b) => a - b) : [],
+      dayOfMonth: form.frequency === 'monthly' ? parsedDayOfMonth : null,
+    };
 
     if (editingId) {
       persist(
@@ -116,6 +246,7 @@ export default function Medicines() {
               dosage: dosageCheck.value,
               time: timeCheck.value,
               notes: notesCheck.value,
+              ...scheduleFields,
             }
           : m
         )
@@ -127,6 +258,7 @@ export default function Medicines() {
         dosage: dosageCheck.value,
         time: timeCheck.value,
         notes: notesCheck.value,
+        ...scheduleFields,
         takenDates: {},
         skippedDates: {},
       };
@@ -159,8 +291,16 @@ export default function Medicines() {
 
   const deleteMed = (id) => persist(meds.filter(m => m.id !== id));
 
-  const takenCount = meds.filter(m => m.takenDates?.[today]).length;
-  const progressPct = meds.length > 0 ? Math.round((takenCount / meds.length) * 100) : 0;
+  const dueTodayMeds = meds.filter(m => isMedicineDueToday(m));
+  const takenDueCount = dueTodayMeds.filter(m => m.takenDates?.[today]).length;
+  const progressPct = dueTodayMeds.length > 0 ? Math.round((takenDueCount / dueTodayMeds.length) * 100) : 0;
+
+  const visibleMeds = meds.filter(m => {
+    const freq = m.frequency || 'daily';
+    if (filter === 'due') return isMedicineDueToday(m);
+    if (filter === 'once' || filter === 'daily' || filter === 'weekly' || filter === 'monthly') return freq === filter;
+    return true;
+  });
 
   return (
     <div className="app-canvas pb-24 sm:pb-10">
@@ -183,20 +323,41 @@ export default function Medicines() {
         </div>
 
         {meds.length > 0 && (
-          <div className="card-surface rounded-2xl p-4 sm:p-5 mb-6">
-            <div className="flex items-center justify-between text-xs sm:text-sm mb-2">
-              <span className="font-semibold text-[#3b422e]">Today's Adherence</span>
-              <span className="font-semibold text-[#6B7556]">
-                {takenCount} of {meds.length} taken ({progressPct}%)
-              </span>
+          <>
+            <div className="card-surface rounded-2xl p-4 sm:p-5 mb-4">
+              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm mb-2">
+                <span className="font-semibold text-[#3b422e]">Today's Adherence</span>
+                <span className="font-semibold text-[#6B7556]">
+                  {dueTodayMeds.length > 0
+                    ? `${takenDueCount} of ${dueTodayMeds.length} due today taken (${progressPct}%)`
+                    : 'No doses scheduled today'}
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-[#FBEAD6] overflow-hidden border border-[#6B7556]/20">
+                <div
+                  className="h-full rounded-full bg-[#6B7556] transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-[#FBEAD6] overflow-hidden border border-[#6B7556]/20">
-              <div
-                className="h-full rounded-full bg-[#6B7556] transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
+
+            <div className="flex flex-wrap gap-1.5 mb-6">
+              {FILTER_OPTIONS.map(opt => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setFilter(opt.value)}
+                  className={`text-xs px-3 py-1.5 rounded-full font-semibold border transition-colors ${
+                    filter === opt.value
+                      ? 'bg-[#6B7556] text-[#FBEAD6] border-[#6B7556]'
+                      : 'bg-[#E5BCA9] text-[#4a523b] border-[#6B7556]/25 hover:bg-[#FBEAD6]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          </div>
+          </>
         )}
 
         {meds.length === 0 ? (
@@ -206,14 +367,20 @@ export default function Medicines() {
             </div>
             <h2 className="font-display text-lg font-bold text-[#4a523b]">No medicines added yet</h2>
             <p className="text-sm text-[#6B7556]/85 mt-1">
-              Add your daily medicines and track doses right from here.
+              Set daily, weekly, or monthly schedules so you don't have to re-add medicines.
             </p>
+          </div>
+        ) : visibleMeds.length === 0 ? (
+          <div className="card-surface rounded-3xl text-center py-12 px-6">
+            <p className="text-sm font-medium text-[#4a523b]">No medicines match this schedule filter.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {meds.map((m) => {
+            {visibleMeds.map((m) => {
               const taken = m.takenDates?.[today];
               const skipped = m.skippedDates?.[today];
+              const dueToday = isMedicineDueToday(m);
+              const freqLabel = formatFrequencyLabel(m);
               return (
                 <div
                   key={m.id}
@@ -222,7 +389,7 @@ export default function Medicines() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-[#FBEAD6] border border-[#6B7556]/20 flex items-center justify-center text-lg">
+                    <div className="w-9 h-9 rounded-xl bg-[#FBEAD6] border border-[#6B7556]/20 flex items-center justify-center text-lg shrink-0">
                       💊
                     </div>
                     <span
@@ -231,16 +398,21 @@ export default function Medicines() {
                           ? 'bg-[#eaf4ea] text-[#3a5230] border-[#6B7556]'
                           : skipped
                           ? 'bg-[#fdf0f0] text-[#8b3a3a] border-[#d4a0a0]'
-                          : 'bg-[#fffbe6] text-[#a07c00] border-[#e6c84a]'
+                          : dueToday
+                          ? 'bg-[#fffbe6] text-[#a07c00] border-[#e6c84a]'
+                          : 'bg-[#FBEAD6] text-[#6B7556] border-[#6B7556]/30'
                       }`}
                     >
-                      {taken ? 'Taken' : skipped ? 'Skipped' : 'Pending'}
+                      {taken ? 'Taken' : skipped ? 'Skipped' : dueToday ? 'Pending' : 'Not due today'}
                     </span>
                   </div>
 
                   <div className="break-words space-y-1.5">
                     <h3 className="font-display font-bold text-base text-[#3b422e]">{m.name}</h3>
                     <div className="flex flex-wrap gap-1.5">
+                      <span className="text-xs px-2.5 py-0.5 rounded-lg bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/25 font-semibold">
+                        🔁 {freqLabel}
+                      </span>
                       {m.dosage && (
                         <span className="text-xs px-2.5 py-0.5 rounded-lg bg-[#6B7556] text-[#FBEAD6] font-medium">
                           {m.dosage}
@@ -318,7 +490,7 @@ export default function Medicines() {
                   {editingId ? 'Edit Medicine' : 'Add Medicine'}
                 </h2>
                 <p className="text-xs text-[#6B7556]/85 mt-0.5">
-                  {editingId ? 'Update dosage or schedule' : 'Add a medication to your daily list'}
+                  {editingId ? 'Update dosage or repeat schedule' : 'Set a daily, weekly, or monthly schedule'}
                 </p>
               </div>
               <button
@@ -371,6 +543,7 @@ export default function Medicines() {
                   <div className="flex gap-1.5 items-center">
                     <input
                       type="text"
+                      required
                       placeholder="e.g. 8:00 AM"
                       className="input-modern flex-1 min-w-0"
                       value={form.time}
@@ -406,6 +579,87 @@ export default function Medicines() {
                     {t}
                   </button>
                 ))}
+              </div>
+
+              {/* Repeat Schedule: One-time / Daily / Weekly / Monthly */}
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-[#4a523b] mb-1.5">
+                  Repeat Schedule
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#FBEAD6]/75 border border-[#6B7556]/25">
+                  {FREQUENCY_OPTIONS.map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setForm(p => ({ ...p, frequency: opt.value }))}
+                      className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all ${
+                        form.frequency === opt.value
+                          ? 'bg-[#6B7556] text-[#FBEAD6] shadow-sm'
+                          : 'text-[#4a523b] hover:bg-[#FBEAD6]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {form.frequency === 'once' && (
+                  <div className="mt-2.5">
+                    <label className="block text-[11px] font-medium text-[#4a523b] mb-1">
+                      Scheduled date
+                    </label>
+                    <input
+                      type="date"
+                      className="input-modern"
+                      value={form.onceDate}
+                      onChange={e => setForm(p => ({ ...p, onceDate: e.target.value }))}
+                    />
+                  </div>
+                )}
+
+                {form.frequency === 'weekly' && (
+                  <div className="mt-2.5">
+                    <p className="text-[11px] font-medium text-[#4a523b] mb-1.5">Select day(s) of the week:</p>
+                    <div className="grid grid-cols-7 gap-1">
+                      {WEEKDAYS.map(day => {
+                        const selected = form.daysOfWeek.includes(day.value);
+                        return (
+                          <button
+                            key={day.value}
+                            type="button"
+                            onClick={() => toggleWeekday(day.value)}
+                            className={`py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                              selected
+                                ? 'bg-[#6B7556] text-[#FBEAD6] border-[#6B7556]'
+                                : 'bg-[#FBEAD6] text-[#4a523b] border-[#6B7556]/25 hover:bg-[#fff5ea]'
+                            }`}
+                          >
+                            {day.short}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {form.frequency === 'monthly' && (
+                  <div className="mt-2.5">
+                    <label className="block text-[11px] font-medium text-[#4a523b] mb-1">
+                      Day of every month (1–31)
+                    </label>
+                    <select
+                      className="input-modern"
+                      value={form.dayOfMonth}
+                      onChange={e => setForm(p => ({ ...p, dayOfMonth: Number(e.target.value) }))}
+                    >
+                      {Array.from({ length: 31 }, (_, idx) => idx + 1).map(dayNum => (
+                        <option key={dayNum} value={dayNum}>
+                          Day {dayNum} of every month
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div>

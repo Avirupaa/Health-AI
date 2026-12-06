@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import api from '../lib/api';
 import BrandMark from '../components/BrandMark';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const { login } = useAuth();
@@ -131,11 +132,9 @@ export default function Login() {
                     Forgot password?
                   </button>
                 </div>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   placeholder="••••••••"
-                  className="input-modern"
                   value={form.password}
                   onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
                 />
