@@ -1,5 +1,7 @@
 import nodemailer from "nodemailer";
 
+const normalizeUrl = (url) => (url || "").trim().replace(/([^:]\/)\/+/g, "$1");
+
 export const sendEmail = async ({ to, subject, html }) => {
   const brevoApiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.SENDER_EMAIL || process.env.SMTP_USER;
@@ -22,6 +24,9 @@ export const sendEmail = async ({ to, subject, html }) => {
         to: [{ email: to }],
         subject,
         htmlContent: html,
+        headers: {
+          "X-Mailin-custom": "track_clicks:0",
+        },
       }),
     });
 
@@ -62,6 +67,8 @@ export const sendEmail = async ({ to, subject, html }) => {
 };
 
 export const sendVerificationEmail = async ({ email, name, verifyUrl }) => {
+  const cleanVerifyUrl = normalizeUrl(verifyUrl);
+
   return sendEmail({
     to: email,
     subject: "Health AI — Verify Your Email Address",
@@ -71,12 +78,12 @@ export const sendVerificationEmail = async ({ email, name, verifyUrl }) => {
         <p>Hi <strong>${name}</strong>,</p>
         <p>Welcome to <strong>Health AI</strong>! Please confirm your email address by clicking the button below. This link expires in <strong>24 hours</strong>:</p>
         <div style="margin: 24px 0; text-align: center;">
-          <a href="${verifyUrl}" style="background-color: #6B7556; color: #FBEAD6; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+          <a href="${cleanVerifyUrl}" style="background-color: #6B7556; color: #FBEAD6; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
             Verify Email
           </a>
         </div>
         <p style="color: #5a5a3a; font-size: 13px;">Or paste this link into your browser:<br/>
-          <a href="${verifyUrl}" style="color: #6B7556; word-break: break-all;">${verifyUrl}</a>
+          <span style="color: #6B7556; word-break: break-all;">${cleanVerifyUrl}</span>
         </p>
         <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">If you did not create a Health AI account, you can safely ignore this email.</p>
       </div>
@@ -85,6 +92,8 @@ export const sendVerificationEmail = async ({ email, name, verifyUrl }) => {
 };
 
 export const sendPasswordResetEmail = async ({ email, name, resetUrl }) => {
+  const cleanResetUrl = normalizeUrl(resetUrl);
+
   return sendEmail({
     to: email,
     subject: "Health AI — Reset Your Password",
@@ -94,12 +103,12 @@ export const sendPasswordResetEmail = async ({ email, name, resetUrl }) => {
         <p>Hi <strong>${name}</strong>,</p>
         <p>Click the button below to reset your Health AI password. This link expires in <strong>15 minutes</strong>:</p>
         <div style="margin: 24px 0; text-align: center;">
-          <a href="${resetUrl}" style="background-color: #0f766e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+          <a href="${cleanResetUrl}" style="background-color: #0f766e; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
             Reset Password
           </a>
         </div>
         <p style="color: #475569; font-size: 13px;">Or paste this link into your browser:<br/>
-          <a href="${resetUrl}" style="color: #0f766e;">${resetUrl}</a>
+          <span style="color: #0f766e; word-break: break-all;">${cleanResetUrl}</span>
         </p>
       </div>
     `,
