@@ -1,11 +1,46 @@
 import nodemailer from "nodemailer";
 
 export const sendEmail = async ({ to, subject, html }) => {
+  const brevoApiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.SENDER_EMAIL || process.env.SMTP_USER;
+
+  // Use Brevo HTTPS API in production (Render blocks outbound SMTP ports)
+  if (brevoApiKey) {
+    if (!senderEmail) {
+      throw new Error("SENDER_EMAIL is missing in environment variables");
+    }
+
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": brevoApiKey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "Health AI Care", email: senderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Brevo API failed (${response.status}): ${errorText}`);
+    }
+
+    const data = await response.json();
+    console.log(`📧 Email sent via Brevo to ${to}: ${data.messageId}`);
+    return data;
+  }
+
+  // Fallback to Nodemailer for local development if BREVO_API_KEY is not set
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
 
   if (!user || !pass) {
-    throw new Error("SMTP_USER or SMTP_PASS is missing in backend/.env");
+    throw new Error("BREVO_API_KEY or SMTP_USER/SMTP_PASS is missing");
   }
 
   const transporter = nodemailer.createTransport({
@@ -22,7 +57,7 @@ export const sendEmail = async ({ to, subject, html }) => {
     html,
   });
 
-  console.log(`📧 Email sent to ${to}: ${info.messageId}`);
+  console.log(`📧 Email sent via SMTP to ${to}: ${info.messageId}`);
   return info;
 };
 
