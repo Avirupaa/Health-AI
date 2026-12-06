@@ -92,7 +92,8 @@ export default function ReportDetail() {
               onClick={async () => {
                 try {
                   const token = localStorage.getItem('token');
-                  const res = await fetch(`/api/reports/${id}/pdf-url`, { headers: { Authorization: `Bearer ${token}` } });
+                  const base = import.meta.env.VITE_API_URL || '';
+                  const res = await fetch(`${base}/api/reports/${id}/pdf-url`, { headers: { Authorization: `Bearer ${token}` } });
                   if (!res.ok) {
                     const err = await res.json().catch(() => ({}));
                     alert(err.message || `Failed to load PDF (${res.status})`);
