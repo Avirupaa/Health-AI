@@ -3,13 +3,13 @@ import { useParams, Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import api from '../lib/api';
 import Navbar from '../components/Navbar';
+import { generateSummaryPdfBlob } from '../utils/pdfGenerator';
 
 export default function ReportDetail() {
   const { id } = useParams();
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
-  const [openingPdf, setOpeningPdf] = useState(false);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState('');
   const [error, setError] = useState('');
 
@@ -38,70 +38,35 @@ export default function ReportDetail() {
     }
   };
 
-  const handleViewPdf = async () => {
-    if (openingPdf) return;
-    setOpeningPdf(true);
+  const handleViewPdf = () => {
+    if (!report) return;
+    const pdfBlob = generateSummaryPdfBlob(report);
+    const url = URL.createObjectURL(pdfBlob);
 
-    // Open tab synchronously within user click gesture so deployment latency doesn't trigger popup blockers
-    const popup = window.open('', '_blank');
-    if (popup) {
-      try {
-        popup.document.title = 'Loading PDF Report...';
-        popup.document.body.innerHTML =
-          '<p style="font-family:sans-serif;padding:24px;color:#4a523b;">Loading your PDF report...</p>';
-      } catch {
-        // Ignore cross-origin/document access restrictions
-      }
+    const opened = window.open(url, '_blank');
+    if (opened) {
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } else {
+      // Fallback if browser blocks popups (e.g. mobile in-app browsers)
+      setPdfPreviewUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
     }
+  };
 
-    try {
-      const response = await api.get(`/reports/${id}/pdf-url`, { responseType: 'blob' });
-      const contentType = response.headers?.['content-type'] || response.data?.type || '';
-      if (!contentType.includes('pdf')) {
-        if (popup && !popup.closed) popup.close();
-        let message = 'Server did not return a valid PDF.';
-        try {
-          const text = await response.data.text();
-          const parsed = JSON.parse(text);
-          if (parsed?.message) message = parsed.message;
-        } catch {
-          // Keep default message if response isn't JSON
-        }
-        alert(message);
-        return;
-      }
-
-      const pdfBlob = new Blob([response.data], { type: 'application/pdf' });
-      const url = URL.createObjectURL(pdfBlob);
-
-      if (popup && !popup.closed) {
-        popup.location.href = url;
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } else {
-        // Fallback if popup was blocked: show inline PDF viewer / download modal
-        setPdfPreviewUrl(prev => {
-          if (prev) URL.revokeObjectURL(prev);
-          return url;
-        });
-      }
-    } catch (err) {
-      if (popup && !popup.closed) popup.close();
-      let message = 'Could not open report. Please try again.';
-      try {
-        if (err.response?.data instanceof Blob) {
-          const text = await err.response.data.text();
-          const parsed = JSON.parse(text);
-          if (parsed?.message) message = parsed.message;
-        } else if (err.response?.data?.message) {
-          message = err.response.data.message;
-        }
-      } catch {
-        // Keep default message
-      }
-      alert(message);
-    } finally {
-      setOpeningPdf(false);
-    }
+  const handleDownloadPdf = () => {
+    if (!report) return;
+    const pdfBlob = generateSummaryPdfBlob(report);
+    const url = URL.createObjectURL(pdfBlob);
+    const filename = `${(report.title || 'Medical_Report').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   const isPending = report?.aiSummary?.startsWith('AI summary is pending') || report?.aiSummary === 'Summary pending...';
@@ -164,14 +129,22 @@ export default function ReportDetail() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleViewPdf}
-              disabled={openingPdf}
-              className="w-full sm:w-auto shrink-0 text-sm px-4 py-2.5 rounded-xl font-semibold bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/35 hover:bg-[#fff5ea] disabled:opacity-50 transition-colors"
-            >
-              {openingPdf ? 'Opening PDF...' : 'View Report PDF ↗'}
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto shrink-0">
+              <button
+                type="button"
+                onClick={handleViewPdf}
+                className="w-full sm:w-auto text-sm px-4 py-2.5 rounded-xl font-semibold bg-[#FBEAD6] text-[#6B7556] border border-[#6B7556]/35 hover:bg-[#fff5ea] transition-colors"
+              >
+                View Report PDF ↗
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="w-full sm:w-auto text-sm px-4 py-2.5 rounded-xl font-semibold bg-[#6B7556] text-[#FBEAD6] hover:bg-[#5a6347] transition-colors"
+              >
+                Download PDF
+              </button>
+            </div>
           </div>
         </div>
 
