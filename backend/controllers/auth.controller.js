@@ -14,6 +14,9 @@ import { validatePersonName } from "../utils/validation.js";
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
+const getClientUrl = () =>
+  (process.env.CLIENT_URL || "http://localhost:5173").trim().replace(/\/+$/, "");
+
 const signToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || "7d",
@@ -120,7 +123,7 @@ export const register = async (req, res, next) => {
     const verificationToken = createEmailVerificationToken(user);
     await user.save();
 
-    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verificationToken}`;
+    const verifyUrl = `${getClientUrl()}/verify-email/${verificationToken}`;
     let emailSent = true;
     try {
       await sendVerificationEmail({
@@ -206,7 +209,7 @@ export const resendVerification = async (req, res, next) => {
     user.emailVerifyExpire = Date.now() + 24 * 60 * 60 * 1000;
     await user.save({ validateBeforeSave: false });
 
-    const verifyUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/verify-email/${verifyToken}`;
+    const verifyUrl = `${getClientUrl()}/verify-email/${verifyToken}`;
 
     await sendVerificationEmail({
       email: user.email,
@@ -378,7 +381,7 @@ export const forgotPassword = async (req, res, next) => {
     user.resetPasswordExpire = Date.now() + 15 * 60 * 1000;
     await user.save({ validateBeforeSave: false });
 
-    const resetUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/reset-password/${resetToken}`;
+    const resetUrl = `${getClientUrl()}/reset-password/${resetToken}`;
 
     try {
       await sendPasswordResetEmail({
@@ -436,9 +439,6 @@ export const resetPassword = async (req, res, next) => {
   }
 };
 
-// @desc    Delete logged-in user's account
-// @route   DELETE /api/auth/delete-account
-// @access  Private
 // @desc    Delete logged-in user's account
 // @route   DELETE /api/auth/delete-account
 // @access  Private
